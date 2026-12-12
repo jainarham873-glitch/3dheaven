@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3DHeaven — Community 3D Model Hub</title>
+  <meta name="description" content="3DHeaven is an open-source GitHub-powered 3D model community. Preview, download, categorize, and upload 3D files directly with your GitHub account." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles/main.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navbar -->
+    <header class="navbar">
+      <div class="navbar-inner">
+        <a href="#" class="brand" id="brandHome">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2L2 7l10 5 10-5-10-5z" />
+              <path d="M2 17l10 5 10-5" />
+              <path d="M2 12l10 5 10-5" />
+            </svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-name">3DHeaven</span>
+            <span class="brand-sub">Community 3D Vault</span>
+          </span>
+        </a>
+
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8" />
+            <path d="M21 21l-4.35-4.35" />
+          </svg>
+          <input
+            type="search"
+            id="searchInput"
+            class="search-input"
+            placeholder="Search models, categories, tags, or creators..."
+            autocomplete="off"
+          />
+          <kbd class="search-shortcut">/</kbd>
+        </div>
+
+        <div class="nav-actions">
+          <button type="button" class="btn btn-ghost gh-login-btn" id="githubSettingsBtn" title="Sign in with GitHub & configure repository">
+            <span id="ghNavAvatarWrap" class="gh-avatar-wrap hidden">
+              <img id="ghNavAvatar" alt="GitHub avatar" />
+            </span>
+            <svg id="ghNavIcon" viewBox="0 0 24 24" width="17" height="17" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5C5.37.5 0 5.78 0 12.3c0 5.21 3.44 9.63 8.21 11.19.6.11.82-.26.82-.58v-2.04c-3.34.72-4.04-1.59-4.04-1.59-.55-1.36-1.33-1.72-1.33-1.72-1.09-.73.08-.72.08-.72 1.2.09 1.84 1.22 1.84 1.22 1.07 1.81 2.81 1.29 3.5.99.11-.76.42-1.29.76-1.58-2.67-.3-5.47-1.31-5.47-5.85 0-1.29.47-2.35 1.24-3.18-.12-.3-.54-1.51.12-3.14 0 0 1.01-.32 3.3 1.21a11.6 11.6 0 0 1 6 0c2.29-1.53 3.3-1.21 3.3-1.21.66 1.63.24 2.84.12 3.14.77.83 1.24 1.89 1.24 3.18 0 4.55-2.81 5.54-5.48 5.84.43.37.81 1.1.81 2.21v3.28c0 .32.22.69.83.58C20.57 21.93 24 17.51 24 12.3 24 5.78 18.63.5 12 .5z" />
+            </svg>
+            <span id="repoBadgeText">Login with GitHub</span>
+          </button>
+
+          <button type="button" class="btn btn-primary" id="openUploadBtn">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+            <span>Upload File</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Hero Banner -->
+    <section class="hero">
+      <div class="hero-content">
+        <div class="hero-top-row">
+          <div class="hero-text">
+            <div class="hero-pill">
+              <span class="status-dot"></span>
+              Open-Source 3D Community • Powered by GitHub
+            </div>
+            <h1>Community <span class="accent-word">3D Models</span>, Built for Everyone</h1>
+            <p class="hero-desc">
+              Browse real-time interactive 3D assets by category, inspect meshes in the studio viewport, download any file for free, or sign in with GitHub to upload your own creations.
+            </p>
+          </div>
+          <div class="hero-stats" id="heroStats">
+            <div class="stat-box">
+              <span class="stat-num" id="statModels">0</span>
+              <span class="stat-label">Models</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-num" id="statCategories">0</span>
+              <span class="stat-label">Categories</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-num" id="statLocal">0</span>
+              <span class="stat-label">Drafts</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Category & Filter Toolbar -->
+    <main class="main-content">
+      <div class="toolbar">
+        <div class="category-pills" id="categoryPills" role="tablist" aria-label="Model categories">
+          <!-- Populated dynamically -->
+        </div>
+
+        <div class="filter-controls">
+          <select id="formatFilter" class="select-control" aria-label="Filter by format">
+            <option value="all">All Formats</option>
+            <option value="GLB">GLB</option>
+            <option value="GLTF">GLTF</option>
+            <option value="OBJ">OBJ</option>
+            <option value="STL">STL</option>
+            <option value="FBX">FBX</option>
+            <option value="PLY">PLY</option>
+            <option value="BLEND">BLEND</option>
+            <option value="ZIP">ZIP</option>
+          </select>
+
+          <select id="sortSelect" class="select-control" aria-label="Sort models">
+            <option value="newest">Newest First</option>
+            <option value="name">Name (A–Z)</option>
+            <option value="size-asc">Smallest Size</option>
+            <option value="size-desc">Largest Size</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Active Filter Banner -->
+      <div class="results-meta">
+        <span id="resultsCount">Loading models...</span>
+        <button type="button" class="text-link hidden" id="clearFiltersBtn">Reset filters</button>
+      </div>
+
+      <!-- Models Grid -->
+      <section class="models-grid" id="modelsGrid" aria-live="polite">
+        <!-- Model cards rendered dynamically -->
+      </section>
+
+      <!-- Empty State -->
+      <div class="empty-state hidden" id="emptyState">
+        <div class="empty-icon">
+          <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z" />
+            <path d="M3 7l9 5 9-5" />
+            <path d="M12 22V12" />
+          </svg>
+        </div>
+        <h3>No matching models</h3>
+        <p>Try a different category or search term, or upload the first asset here.</p>
+        <button type="button" class="btn btn-primary" id="emptyUploadBtn">Upload Model</button>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <div class="footer-inner">
+        <p><strong>3DHeaven</strong> • Open-source community 3D hub powered by Three.js &amp; GitHub.</p>
+        <div class="footer-links">
+          <a href="#" id="footerUploadLink">Upload File</a>
+          <a href="#" id="footerRepoLink">GitHub Login</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 3D Inspector Modal -->
+  <div class="modal-backdrop hidden" id="viewerModal" role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
+    <div class="modal modal-viewer">
+      <div class="viewer-layout">
+        <div class="viewer-stage-wrap">
+          <div class="viewer-canvas-container" id="viewerCanvasContainer"></div>
+
+          <div class="viewer-loading hidden" id="viewerLoading">
+            <div class="spinner"></div>
+            <span id="viewerLoadingText">Loading 3D model...</span>
+          </div>
+
+          <div class="viewer-overlay-top">
+            <span class="badge badge-format" id="viewerFormatBadge">GLB</span>
+            <span class="badge badge-category" id="viewerCategoryBadge">Category</span>
+            <span class="badge badge-source hidden" id="viewerLocalBadge">Local Draft</span>
+          </div>
+
+          <div class="viewer-controls-bar" id="viewerControlsBar">
+            <button type="button" class="vp-btn active" id="vpAutoRotate" title="Toggle Auto-Rotate">
+              <span>↻</span> Rotate
+            </button>
+            <button type="button" class="vp-btn" id="vpWireframe" title="Toggle Wireframe">
+              <span>▦</span> Wireframe
+            </button>
+            <button type="button" class="vp-btn active" id="vpGrid" title="Toggle Floor Grid">
+              <span>⊞</span> Grid
+            </button>
+            <button type="button" class="vp-btn" id="vpResetCam" title="Reset Camera">
+              <span>⌖</span> Reset
+            </button>
+            <select id="vpLighting" class="vp-select" title="Lighting Preset">
+              <option value="studio">Studio Light</option>
+              <option value="sunset">Warm Sunset</option>
+              <option value="arctic">Cool Arctic</option>
+              <option value="bright">Daylight</option>
+            </select>
+            <div class="vp-anim hidden" id="vpAnimControls">
+              <button type="button" class="vp-btn active" id="vpAnimToggle">⏸ Anim</button>
+              <select id="vpAnimSelect" class="vp-select"></select>
+            </div>
+          </div>
+        </div>
+
+        <aside class="viewer-sidebar">
+          <div class="viewer-sidebar-head">
+            <div>
+              <h2 id="viewerTitle">Model Title</h2>
+              <p class="viewer-author">by <strong id="viewerAuthor">Author</strong></p>
+            </div>
+            <button type="button" class="icon-close" id="closeViewerBtn" aria-label="Close viewer">✕</button>
+          </div>
+
+          <p class="viewer-description" id="viewerDescription"></p>
+
+          <div class="viewer-tags" id="viewerTags"></div>
+
+          <div class="telemetry-grid">
+            <div class="telemetry-item">
+              <span class="t-label">Triangles</span>
+              <span class="t-val" id="statTriangles">—</span>
+            </div>
+            <div class="telemetry-item">
+              <span class="t-label">Vertices</span>
+              <span class="t-val" id="statVertices">—</span>
+            </div>
+            <div class="telemetry-item">
+              <span class="t-label">Meshes</span>
+              <span class="t-val" id="statMeshes">—</span>
+            </div>
+            <div class="telemetry-item">
+              <span class="t-label">File Size</span>
+              <span class="t-val" id="statSize">—</span>
+            </div>
+            <div class="telemetry-item">
+              <span class="t-label">License</span>
+              <span class="t-val" id="statLicense">CC0-1.0</span>
+            </div>
+            <div class="telemetry-item">
+              <span class="t-label">Added</span>
+              <span class="t-val" id="statDate">—</span>
+            </div>
+          </div>
+
+          <div class="viewer-actions">
+            <button type="button" class="btn btn-primary btn-block" id="viewerDownloadBtn">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              Download File
+            </button>
+            <button type="button" class="btn btn-secondary btn-block" id="viewerCopyLinkBtn">
+              Copy Direct Link
+            </button>
+            <button type="button" class="btn btn-danger btn-block hidden" id="viewerDeleteLocalBtn">
+              Remove Local Draft
+            </button>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- Community Upload Studio Modal -->
+  <div class="modal-backdrop hidden" id="uploadModal" role="dialog" aria-modal="true" aria-labelledby="uploadModalTitle">
+    <div class="modal modal-upload">
+      <div class="modal-header">
+        <div>
+          <h2 id="uploadModalTitle">Upload to 3DHeaven</h2>
+          <p class="modal-subtitle">Upload any 3D model or asset file, pick a category, and publish directly with your GitHub account.</p>
+        </div>
+        <button type="button" class="icon-close" id="closeUploadBtn" aria-label="Close upload modal">✕</button>
+      </div>
+
+      <!-- Auth Gate Banner when not signed in with GitHub -->
+      <div class="auth-gate-bar hidden" id="uploadAuthGate">
+        <div class="auth-gate-info">
+          <div class="auth-gate-title">Sign in with GitHub to publish to the community</div>
+          <p>Log in once with your GitHub account so uploads go directly into the repository (or open an automatic Pull Request).</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="uploadLoginPromptBtn">Login with GitHub</button>
+      </div>
+
+      <!-- Signed-in user bar -->
+      <div class="auth-signed-bar hidden" id="uploadSignedBar">
+        <div class="auth-signed-user">
+          <img id="uploadUserAvatar" alt="Signed in GitHub avatar" />
+          <div>
+            <strong id="uploadUserName">@username</strong>
+            <span id="uploadRepoTarget" class="mono-sm">owner/repo</span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="uploadSwitchAccountBtn">Account / Repo</button>
+      </div>
+
+      <form id="uploadForm" class="upload-layout">
+        <!-- Left: Step 1 Model File + Step 2 Preview Image -->
+        <div class="upload-preview-col">
+          <div class="upload-step-card">
+            <div class="upload-step-header">
+              <span class="step-badge">1</span>
+              <span>3D Model File *</span>
+            </div>
+            <div class="dropzone dropzone-compact" id="uploadDropzone">
+              <input type="file" id="modelFileInput" hidden />
+              <div class="dropzone-prompt" id="dropzonePrompt">
+                <div class="dropzone-icon">
+                  <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                </div>
+                <p><strong>Drop 3D model file</strong> or <span class="link-accent">browse</span></p>
+                <span class="dropzone-hint">.GLB, .GLTF, .OBJ, .STL, .FBX, .PLY, .BLEND, .ZIP, or any file</span>
+              </div>
+
+              <div class="selected-file-card hidden" id="uploadPreviewWrap">
+                <div class="selected-file-row">
+                  <span class="fallback-ext" id="selectedExtBadge">GLB</span>
+                  <div class="selected-file-info">
+                    <strong id="uploadFileName">model.glb</strong>
+                    <span id="uploadFileMeta" class="mono-sm">0 KB</span>
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-sm" id="changeFileBtn">Change</button>
+                </div>
+
+                <div class="upload-optional-3d hidden" id="uploadOptional3dRow">
+                  <button type="button" class="btn btn-secondary btn-sm" id="toggleUpload3dBtn">
+                    Optional: Snap Image from 3D
+                  </button>
+                </div>
+
+                <div class="upload-canvas-wrap hidden" id="uploadCanvasWrap">
+                  <div id="uploadCanvasContainer" class="upload-canvas"></div>
+                  <div class="upload-preview-bar">
+                    <span class="mono-sm">Orbit &amp; snap</span>
+                    <button type="button" class="vp-btn" id="captureThumbBtn">Use This Shot</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="upload-step-card">
+            <div class="upload-step-header">
+              <span class="step-badge">2</span>
+              <span>Preview Image for Model *</span>
+            </div>
+            <div class="dropzone dropzone-image" id="imageDropzone">
+              <input type="file" id="customThumbInput" accept="image/png,image/jpeg,image/webp,image/*" hidden />
+              <div class="dropzone-prompt" id="imageDropPrompt">
+                <div class="dropzone-icon">
+                  <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                </div>
+                <p><strong>Drop preview image</strong> or <span class="link-accent">browse</span></p>
+                <span class="dropzone-hint">PNG, JPG, or WebP shown on the gallery card</span>
+              </div>
+
+              <div class="image-preview-box hidden" id="thumbPreviewRow">
+                <img id="capturedThumbImg" alt="Model preview image" />
+                <div class="image-preview-actions">
+                  <span id="imageMetaText" class="mono-sm">preview.png</span>
+                  <button type="button" class="btn btn-ghost btn-sm" id="changeImageBtn">Change Image</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Metadata Form -->
+        <div class="upload-form-col">
+          <div class="form-row">
+            <label for="upTitle">Title *</label>
+            <input type="text" id="upTitle" required placeholder="e.g. Low-Poly Mecha Drone" maxlength="80" />
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label for="upCategory">Category *</label>
+              <select id="upCategory" required></select>
+            </div>
+            <div class="form-row">
+              <label for="upCustomCategory">Or New Category</label>
+              <input type="text" id="upCustomCategory" placeholder="Optional custom category" maxlength="32" />
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label for="upAuthor">Creator *</label>
+              <input type="text" id="upAuthor" required placeholder="e.g. @yourhandle" maxlength="40" />
+            </div>
+            <div class="form-row">
+              <label for="upLicense">License</label>
+              <select id="upLicense">
+                <option value="CC0-1.0">CC0-1.0 (Public Domain)</option>
+                <option value="CC-BY-4.0">CC-BY 4.0 (Attribution)</option>
+                <option value="MIT">MIT License</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label for="upTags">Tags (comma separated)</label>
+            <input type="text" id="upTags" placeholder="lowpoly, game-ready, pbr, asset" />
+          </div>
+
+          <div class="form-row">
+            <label for="upDescription">Description</label>
+            <textarea id="upDescription" rows="3" placeholder="Describe polycount, scale, textures, or usage tips..."></textarea>
+          </div>
+
+          <div class="publish-box">
+            <div class="publish-mode-label">Publish to 3DHeaven</div>
+            <div class="publish-actions">
+              <button type="button" class="btn btn-primary" id="publishGithubBtn">
+                Upload to GitHub
+              </button>
+              <button type="submit" class="btn btn-secondary" id="publishLocalBtn">
+                Save Local Draft
+              </button>
+              <button type="button" class="btn btn-ghost" id="exportPackBtn" title="Download catalog snippet & open GitHub Issue">
+                Export Issue Pack
+              </button>
+            </div>
+            <p class="publish-note" id="publishNote">
+              Requires GitHub login for community publishing. Owners commit directly; community members open an automatic Pull Request.
+            </p>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- GitHub Login & OAuth Modal -->
+  <div class="modal-backdrop hidden" id="githubModal" role="dialog" aria-modal="true" aria-labelledby="githubModalTitle">
+    <div class="modal modal-small">
+      <div class="modal-header">
+        <div>
+          <h2 id="githubModalTitle">Login with GitHub</h2>
+          <p class="modal-subtitle">Sign in with your GitHub account to upload 3D models and files to 3DHeaven.</p>
+        </div>
+        <button type="button" class="icon-close" id="closeGithubBtn" aria-label="Close GitHub login">✕</button>
+      </div>
+
+      <div class="github-settings-body">
+        <div class="gh-profile-card hidden" id="ghProfileCard">
+          <img id="ghModalAvatar" alt="GitHub avatar" />
+          <div class="gh-profile-meta">
+            <strong id="ghModalName">Signed in</strong>
+            <span id="ghModalHandle" class="mono-sm">@user</span>
+          </div>
+          <button type="button" class="btn btn-danger btn-sm" id="ghSignOutBtn">Sign Out</button>
+        </div>
+
+        <div class="gh-oauth-hero" id="ghOauthHero">
+          <button type="button" class="btn btn-primary btn-block gh-oauth-btn" id="ghOAuthBtn">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5C5.37.5 0 5.78 0 12.3c0 5.21 3.44 9.63 8.21 11.19.6.11.82-.26.82-.58v-2.04c-3.34.72-4.04-1.59-4.04-1.59-.55-1.36-1.33-1.72-1.33-1.72-1.09-.73.08-.72.08-.72 1.2.09 1.84 1.22 1.84 1.22 1.07 1.81 2.81 1.29 3.5.99.11-.76.42-1.29.76-1.58-2.67-.3-5.47-1.31-5.47-5.85 0-1.29.47-2.35 1.24-3.18-.12-.3-.54-1.51.12-3.14 0 0 1.01-.32 3.3 1.21a11.6 11.6 0 0 1 6 0c2.29-1.53 3.3-1.21 3.3-1.21.66 1.63.24 2.84.12 3.14.77.83 1.24 1.89 1.24 3.18 0 4.55-2.81 5.54-5.48 5.84.43.37.81 1.1.81 2.21v3.28c0 .32.22.69.83.58C20.57 21.93 24 17.51 24 12.3 24 5.78 18.63.5 12 .5z" />
+            </svg>
+            <span>Continue with GitHub</span>
+          </button>
+          <p class="field-hint" id="ghOAuthStatusNote">
+            Redirects cleanly to GitHub to authorize your account—no token copy-pasting needed.
+          </p>
+        </div>
+
+        <details class="gh-advanced-details" id="ghOAuthSetupDetails">
+          <summary>Site Owner Setup: Supabase (GitHub OAuth) &amp; Repository</summary>
+          <div class="gh-advanced-inner">
+            <p class="field-hint">
+              Connect your <a class="link-accent" href="https://supabase.com/dashboard" target="_blank" rel="noopener noreferrer">Supabase</a> project with the <strong>GitHub</strong> provider enabled, and add these to <code>data/catalog.json</code> (or test below):
+            </p>
+            <div class="form-row">
+              <label for="ghSupabaseUrlInput">Supabase Project URL</label>
+              <input type="url" id="ghSupabaseUrlInput" placeholder="https://xxxx.supabase.co" />
+            </div>
+            <div class="form-row">
+              <label for="ghSupabaseAnonKeyInput">Supabase Anon Key</label>
+              <input type="text" id="ghSupabaseAnonKeyInput" placeholder="eyJhbGciOiJIUzI1NiIs..." />
+            </div>
+            <div class="form-grid-2">
+              <div class="form-row">
+                <label for="ghRepoInput">GitHub Repo (<code>owner/repo</code>)</label>
+                <input type="text" id="ghRepoInput" placeholder="username/3dheaven" />
+              </div>
+              <div class="form-row">
+                <label for="ghBranchInput">Target Branch</label>
+                <input type="text" id="ghBranchInput" value="main" placeholder="main" />
+              </div>
+            </div>
+            <details class="gh-nested-details">
+              <summary>Alternative: Appwrite or Custom OAuth Worker</summary>
+              <div class="gh-advanced-inner">
+                <div class="form-grid-2">
+                  <div class="form-row">
+                    <label for="ghAppwriteEndpointInput">Appwrite Endpoint</label>
+                    <input type="url" id="ghAppwriteEndpointInput" value="https://cloud.appwrite.io/v1" placeholder="https://cloud.appwrite.io/v1" />
+                  </div>
+                  <div class="form-row">
+                    <label for="ghAppwriteProjectInput">Appwrite Project ID</label>
+                    <input type="text" id="ghAppwriteProjectInput" placeholder="Optional" />
+                  </div>
+                </div>
+                <div class="form-grid-2">
+                  <div class="form-row">
+                    <label for="ghOAuthClientIdInput">Custom OAuth Client ID</label>
+                    <input type="text" id="ghOAuthClientIdInput" placeholder="Optional" />
+                  </div>
+                  <div class="form-row">
+                    <label for="ghOAuthExchangeInput">Custom Exchange URL</label>
+                    <input type="url" id="ghOAuthExchangeInput" placeholder="https://worker.workers.dev" />
+                  </div>
+                </div>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details class="gh-advanced-details" id="ghTokenFallbackDetails">
+          <summary>Developer Fallback: Sign in with Token</summary>
+          <div class="gh-advanced-inner">
+            <p class="field-hint">
+              Optional for solo testing without an OAuth server. Only stored locally in this browser.
+            </p>
+            <div class="form-row">
+              <label for="ghTokenInput">GitHub Personal Access Token</label>
+              <input type="password" id="ghTokenInput" placeholder="ghp_... or github_pat_..." autocomplete="off" />
+            </div>
+          </div>
+        </details>
+
+        <div class="modal-footer-actions">
+          <button type="button" class="btn btn-ghost" id="closeGithubFooterBtn">Close</button>
+          <button type="button" class="btn btn-secondary" id="saveGhSettingsBtn">Save Config</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
