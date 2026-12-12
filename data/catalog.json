@@ -1,0 +1,184 @@
+﻿{
+    "site":  {
+                 "name":  "3DHeaven",
+                 "tagline":  "Open Community 3D Model Hub on GitHub",
+                 "repo":  "jainarham873-glitch/3dheaven",
+                 "supabaseUrl":  "https://zebnmpuisiyhsnrpppvw.supabase.co",
+                 "supabaseAnonKey":  "sb_publishable_H3S0cqw4-HM9Ll0Pb_Mp_w_IWM1CpGF",
+                 "appwriteEndpoint":  "https://cloud.appwrite.io/v1",
+                 "appwriteProjectId":  "",
+                 "oauthClientId":  "Ov23liCFWE7kCDPPEbeB",
+                 "oauthExchangeUrl":  ""
+             },
+    "categories":  [
+                       {
+                           "id":  "creatures",
+                           "name":  "Creatures \u0026 Characters",
+                           "description":  "Dragons, characters, monsters, and organic sculpts"
+                       },
+                       {
+                           "id":  "architecture",
+                           "name":  "Architecture \u0026 Cities",
+                           "description":  "Buildings, city blocks, interiors, and environments"
+                       },
+                       {
+                           "id":  "vehicles",
+                           "name":  "Vehicles \u0026 Mech",
+                           "description":  "Cars, aircraft, spaceships, and mechanical rigs"
+                       },
+                       {
+                           "id":  "props",
+                           "name":  "Props \u0026 Weapons",
+                           "description":  "Game props, furniture, tools, and items"
+                       },
+                       {
+                           "id":  "nature",
+                           "name":  "Nature \u0026 Foliage",
+                           "description":  "Trees, rocks, terrain, and natural props"
+                       },
+                       {
+                           "id":  "scifi",
+                           "name":  "Sci-Fi \u0026 Hardware",
+                           "description":  "Futuristic tech, stations, and hard-surface assets"
+                       },
+                       {
+                           "id":  "abstract",
+                           "name":  "Abstract \u0026 Art",
+                           "description":  "Sculptural forms, materials, and experimental meshes"
+                       }
+                   ],
+    "models":  [
+                   {
+                       "id":  "dragon",
+                       "title":  "Dragon",
+                       "category":  "creatures",
+                       "author":  "@jainarham873-glitch",
+                       "description":  "Detailed 3D dragon sculpture ready for games, renders, and community remixing.",
+                       "tags":  [
+                                    "dragon",
+                                    "fantasy",
+                                    "creature",
+                                    "sculpture",
+                                    "glb"
+                                ],
+                       "format":  "GLB",
+                       "file":  "assets/models/dragon.glb",
+                       "thumbnail":  "assets/thumbnails/dragon.png",
+                       "sizeBytes":  1804432,
+                       "triangles":  28478,
+                       "vertices":  17684,
+                       "license":  "CC0-1.0",
+                       "createdAt":  "2026-12-10"
+                   },
+                   {
+                       "id":  "random-city",
+                       "title":  "Random City",
+                       "category":  "architecture",
+                       "author":  "@jainarham873-glitch",
+                       "description":  "Stylized miniature city block with towers and urban layout for dioramas and world building.",
+                       "tags":  [
+                                    "city",
+                                    "architecture",
+                                    "urban",
+                                    "diorama",
+                                    "buildings"
+                                ],
+                       "format":  "GLB",
+                       "file":  "assets/models/random-city.glb",
+                       "thumbnail":  "assets/thumbnails/random-city.png",
+                       "sizeBytes":  2077552,
+                       "triangles":  28076,
+                       "vertices":  20442,
+                       "license":  "CC0-1.0",
+                       "createdAt":  "2026-12-10"
+                   },
+                   {
+                       "id":  "botenic-house",
+                       "title":  "Botanic House",
+                       "category":  "architecture",
+                       "author":  "@jainarham873-glitch",
+                       "description":  "Cozy botanical house model with greenery and architectural detailing.",
+                       "tags":  [
+                                    "house",
+                                    "botanic",
+                                    "architecture",
+                                    "building",
+                                    "glb"
+                                ],
+                       "format":  "GLB",
+                       "file":  "assets/models/botenic house.glb",
+                       "thumbnail":  "assets/thumbnails/botenic-house.png",
+                       "sizeBytes":  2090604,
+                       "triangles":  29816,
+                       "vertices":  21240,
+                       "license":  "CC0-1.0",
+                       "createdAt":  "2026-12-11"
+                   },
+                   {
+                       "id":  "indian-sword",
+                       "title":  "Indian Sword",
+                       "category":  "props",
+                       "author":  "@jainarham873-glitch",
+                       "description":  "Traditional Indian sword 3D weapon model ready for scenes and games.",
+                       "tags":  [
+                                    "sword",
+                                    "indian",
+                                    "weapon",
+                                    "melee",
+                                    "prop"
+                                ],
+                       "format":  "GLB",
+                       "file":  "assets/models/Indian Sword.glb",
+                       "thumbnail":  "assets/thumbnails/indian-sword.png",
+                       "sizeBytes":  1922928,
+                       "triangles":  29202,
+                       "vertices":  16875,
+                       "license":  "CC0-1.0",
+                       "createdAt":  "2026-12-11"
+                   },
+                   {
+                       "id":  "soldier",
+                       "title":  "Soldier",
+                       "category":  "creatures",
+                       "author":  "@jainarham873-glitch",
+                       "description":  "3D soldier character model for games, dioramas, and animations.",
+                       "tags":  [
+                                    "soldier",
+                                    "character",
+                                    "warrior",
+                                    "figure",
+                                    "glb"
+                                ],
+                       "format":  "GLB",
+                       "file":  "assets/models/Soldier.glb",
+                       "thumbnail":  "assets/thumbnails/soldier.png",
+                       "sizeBytes":  2008032,
+                       "triangles":  29516,
+                       "vertices":  18382,
+                       "license":  "CC0-1.0",
+                       "createdAt":  "2026-12-11"
+                   },
+                   {
+                       "id":  "the-knight",
+                       "title":  "The Knight",
+                       "category":  "creatures",
+                       "author":  "@jainarham873-glitch",
+                       "description":  "Armored medieval knight 3D character model.",
+                       "tags":  [
+                                    "knight",
+                                    "medieval",
+                                    "armor",
+                                    "character",
+                                    "glb"
+                                ],
+                       "format":  "GLB",
+                       "file":  "assets/models/The knight.glb",
+                       "thumbnail":  "assets/thumbnails/the-knight.png",
+                       "sizeBytes":  1971084,
+                       "triangles":  29858,
+                       "vertices":  18881,
+                       "license":  "CC0-1.0",
+                       "createdAt":  "2026-12-11"
+                   }
+               ]
+}
