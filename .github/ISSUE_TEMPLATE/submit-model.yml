@@ -1,0 +1,49 @@
+name: Submit a 3D Model
+description: Share any 3D model or asset file with the 3DHeaven community
+title: "[Model Submission] "
+labels: ["model-submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for contributing to **3DHeaven**!
+        You can also sign in with GitHub directly on the website to upload any file automatically via Pull Request.
+  - type: input
+    id: model_title
+    attributes:
+      label: Model Title
+      placeholder: e.g. Low Poly Dragon
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - creatures
+        - architecture
+        - vehicles
+        - props
+        - nature
+        - scifi
+        - abstract
+        - Other (specify below)
+    validations:
+      required: true
+  - type: dropdown
+    id: license
+    attributes:
+      label: License
+      options:
+        - CC0-1.0
+        - CC-BY-4.0
+        - MIT
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Asset File & Description
+      description: Drag and drop your 3D file (.glb, .gltf, .obj, .stl, .fbx, .blend, .zip, etc.) and paste the catalog-entry.json snippet if you generated one.
+    validations:
+      required: true
