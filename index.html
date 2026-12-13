@@ -37,7 +37,7 @@
           </span>
         </a>
 
-        <div class="search-wrap">
+        <form class="search-wrap" id="searchForm" role="search">
           <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8" />
             <path d="M21 21l-4.35-4.35" />
@@ -46,11 +46,14 @@
             type="search"
             id="searchInput"
             class="search-input"
-            placeholder="Search models, categories, tags, or creators..."
+            placeholder="Search models, categories, tags..."
             autocomplete="off"
           />
           <kbd class="search-shortcut">/</kbd>
-        </div>
+          <button type="submit" class="btn btn-secondary btn-sm search-submit-btn" id="searchBtn">
+            Search
+          </button>
+        </form>
 
         <div class="nav-actions">
           <button type="button" class="btn btn-ghost gh-login-btn" id="githubSettingsBtn" title="Sign in with GitHub & configure repository">
@@ -437,7 +440,7 @@
             <div class="publish-mode-label">Publish to 3DHeaven</div>
             <div class="publish-actions">
               <button type="button" class="btn btn-primary" id="publishGithubBtn">
-                Upload to GitHub
+                Publish Model
               </button>
               <button type="submit" class="btn btn-secondary" id="publishLocalBtn">
                 Save Local Draft
@@ -447,7 +450,7 @@
               </button>
             </div>
             <p class="publish-note" id="publishNote">
-              Requires GitHub login for community publishing. Owners commit directly; community members open an automatic Pull Request.
+              Requires GitHub login to publish to the 3DHeaven community library.
             </p>
           </div>
         </div>
@@ -455,15 +458,15 @@
     </div>
   </div>
 
-  <!-- GitHub Login & OAuth Modal -->
+  <!-- GitHub Login & Profile Modal -->
   <div class="modal-backdrop hidden" id="githubModal" role="dialog" aria-modal="true" aria-labelledby="githubModalTitle">
     <div class="modal modal-small">
       <div class="modal-header">
         <div>
           <h2 id="githubModalTitle">Login with GitHub</h2>
-          <p class="modal-subtitle">Sign in with your GitHub account to upload 3D models and files to 3DHeaven.</p>
+          <p class="modal-subtitle" id="githubModalSubtitle">Sign in with your GitHub account to upload 3D models and files to 3DHeaven.</p>
         </div>
-        <button type="button" class="icon-close" id="closeGithubBtn" aria-label="Close GitHub login">✕</button>
+        <button type="button" class="icon-close" id="closeGithubBtn" aria-label="Close profile dialog">✕</button>
       </div>
 
       <div class="github-settings-body">
@@ -473,7 +476,7 @@
             <strong id="ghModalName">Signed in</strong>
             <span id="ghModalHandle" class="mono-sm">@user</span>
           </div>
-          <button type="button" class="btn btn-danger btn-sm" id="ghSignOutBtn">Sign Out</button>
+          <button type="button" class="btn btn-danger btn-sm" id="ghSignOutBtn">Log Out</button>
         </div>
 
         <div class="gh-oauth-hero" id="ghOauthHero">
@@ -484,78 +487,20 @@
             <span>Continue with GitHub</span>
           </button>
           <p class="field-hint" id="ghOAuthStatusNote">
-            Redirects cleanly to GitHub to authorize your account—no token copy-pasting needed.
+            Authorize with GitHub to upload models and manage your uploads.
           </p>
         </div>
 
-        <details class="gh-advanced-details" id="ghOAuthSetupDetails">
-          <summary>Site Owner Setup: Supabase (GitHub OAuth) &amp; Repository</summary>
-          <div class="gh-advanced-inner">
-            <p class="field-hint">
-              Connect your <a class="link-accent" href="https://supabase.com/dashboard" target="_blank" rel="noopener noreferrer">Supabase</a> project with the <strong>GitHub</strong> provider enabled, and add these to <code>data/catalog.json</code> (or test below):
-            </p>
-            <div class="form-row">
-              <label for="ghSupabaseUrlInput">Supabase Project URL</label>
-              <input type="url" id="ghSupabaseUrlInput" placeholder="https://xxxx.supabase.co" />
-            </div>
-            <div class="form-row">
-              <label for="ghSupabaseAnonKeyInput">Supabase Anon Key</label>
-              <input type="text" id="ghSupabaseAnonKeyInput" placeholder="eyJhbGciOiJIUzI1NiIs..." />
-            </div>
-            <div class="form-grid-2">
-              <div class="form-row">
-                <label for="ghRepoInput">GitHub Repo (<code>owner/repo</code>)</label>
-                <input type="text" id="ghRepoInput" placeholder="username/3dheaven" />
-              </div>
-              <div class="form-row">
-                <label for="ghBranchInput">Target Branch</label>
-                <input type="text" id="ghBranchInput" value="main" placeholder="main" />
-              </div>
-            </div>
-            <details class="gh-nested-details">
-              <summary>Alternative: Appwrite or Custom OAuth Worker</summary>
-              <div class="gh-advanced-inner">
-                <div class="form-grid-2">
-                  <div class="form-row">
-                    <label for="ghAppwriteEndpointInput">Appwrite Endpoint</label>
-                    <input type="url" id="ghAppwriteEndpointInput" value="https://cloud.appwrite.io/v1" placeholder="https://cloud.appwrite.io/v1" />
-                  </div>
-                  <div class="form-row">
-                    <label for="ghAppwriteProjectInput">Appwrite Project ID</label>
-                    <input type="text" id="ghAppwriteProjectInput" placeholder="Optional" />
-                  </div>
-                </div>
-                <div class="form-grid-2">
-                  <div class="form-row">
-                    <label for="ghOAuthClientIdInput">Custom OAuth Client ID</label>
-                    <input type="text" id="ghOAuthClientIdInput" placeholder="Optional" />
-                  </div>
-                  <div class="form-row">
-                    <label for="ghOAuthExchangeInput">Custom Exchange URL</label>
-                    <input type="url" id="ghOAuthExchangeInput" placeholder="https://worker.workers.dev" />
-                  </div>
-                </div>
-              </div>
-            </details>
+        <div class="user-uploads-section hidden" id="userUploadsSection">
+          <div class="user-uploads-head">
+            <span>Models Uploaded by You</span>
+            <span class="cat-count" id="userUploadsCount">0</span>
           </div>
-        </details>
-
-        <details class="gh-advanced-details" id="ghTokenFallbackDetails">
-          <summary>Developer Fallback: Sign in with Token</summary>
-          <div class="gh-advanced-inner">
-            <p class="field-hint">
-              Optional for solo testing without an OAuth server. Only stored locally in this browser.
-            </p>
-            <div class="form-row">
-              <label for="ghTokenInput">GitHub Personal Access Token</label>
-              <input type="password" id="ghTokenInput" placeholder="ghp_... or github_pat_..." autocomplete="off" />
-            </div>
-          </div>
-        </details>
+          <div class="user-uploads-list" id="userUploadsList"></div>
+        </div>
 
         <div class="modal-footer-actions">
           <button type="button" class="btn btn-ghost" id="closeGithubFooterBtn">Close</button>
-          <button type="button" class="btn btn-secondary" id="saveGhSettingsBtn">Save Config</button>
         </div>
       </div>
     </div>
