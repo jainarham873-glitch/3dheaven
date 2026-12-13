@@ -79,15 +79,18 @@ html, body {
   width: 36px;
   height: 36px;
   border-radius: 9px;
-  background: #f5f7fa;
-  color: #0a0b0e;
+  background: #0a0b0e;
+  border: 1px solid var(--border-strong);
+  overflow: hidden;
   display: grid;
   place-items: center;
 }
 
-.brand-mark svg {
-  width: 20px;
-  height: 20px;
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .brand-text {
@@ -1512,6 +1515,40 @@ html, body {
   flex-direction: column;
   align-items: center;
   gap: 10px;
+}
+
+.user-upload-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.card-manage-row {
+  display: flex;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.card-manage-row .btn {
+  flex: 1;
+}
+
+.edit-thumb-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.edit-thumb-preview {
+  width: 58px;
+  height: 44px;
+  border-radius: 7px;
+  object-fit: cover;
+  background: #0d0f13;
+  border: 1px solid var(--border);
 }
 
 .modal-footer-actions {
