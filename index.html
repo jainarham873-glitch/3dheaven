@@ -3,9 +3,57 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>3DHeaven — Community 3D Model Hub</title>
-  <meta name="description" content="3DHeaven is an open-source GitHub-powered 3D model community. Preview, download, categorize, and upload 3D files directly with your GitHub account." />
+  <title>3DHeaven — Free Community 3D Models, GLB &amp; Asset Vault</title>
+  <meta name="description" content="3DHeaven is a free, open community 3D model vault. Browse fast previews, inspect GLB, GLTF, OBJ, STL, and FBX models in real-time 3D, download free-for-all assets, or upload with GitHub." />
+  <meta name="keywords" content="3DHeaven, free 3D models, community 3D model hub, GLB models, GLTF assets, free game assets, 3D model viewer, Three.js 3D vault, open source 3D assets, download 3D models free" />
+  <meta name="author" content="3DHeaven Community" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <meta name="theme-color" content="#0a0b0e" />
+  <link rel="canonical" href="https://3dheaven.isroot.in/" />
   <link rel="icon" type="image/jpeg" href="assets/logo.jpg" />
+  <link rel="apple-touch-icon" href="assets/logo.jpg" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="3DHeaven" />
+  <meta property="og:title" content="3DHeaven — Free Community 3D Models &amp; Asset Vault" />
+  <meta property="og:description" content="Discover, inspect in real-time 3D, download free-for-all 3D models, and share your own GLB, GLTF, OBJ, STL, and FBX creations with GitHub login." />
+  <meta property="og:url" content="https://3dheaven.isroot.in/" />
+  <meta property="og:image" content="https://3dheaven.isroot.in/assets/logo.jpg" />
+  <meta property="og:image:alt" content="3DHeaven logo mark" />
+
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="3DHeaven — Free Community 3D Models &amp; Asset Vault" />
+  <meta name="twitter:description" content="Free community 3D model vault with instant 3D studio inspection and GitHub upload." />
+  <meta name="twitter:image" content="https://3dheaven.isroot.in/assets/logo.jpg" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "name": "3DHeaven",
+        "alternateName": "3DHeaven Community 3D Vault",
+        "url": "https://3dheaven.isroot.in/",
+        "description": "Free open community 3D model hub where creators share, inspect in real-time 3D, and download GLB, GLTF, OBJ, STL, and FBX assets.",
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": "https://3dheaven.isroot.in/?q={search_term_string}",
+          "query-input": "required name=search_term_string"
+        }
+      },
+      {
+        "@type": "Organization",
+        "name": "3DHeaven",
+        "url": "https://3dheaven.isroot.in/",
+        "logo": "https://3dheaven.isroot.in/assets/logo.jpg",
+        "sameAs": [
+          "https://github.com/jainarham873-glitch/3dheaven"
+        ]
+      }
+    ]
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -129,6 +177,7 @@
 
           <select id="sortSelect" class="select-control" aria-label="Sort models">
             <option value="newest">Newest First</option>
+            <option value="most-liked">Most Liked</option>
             <option value="name">Name (A–Z)</option>
             <option value="size-asc">Smallest Size</option>
             <option value="size-desc">Largest Size</option>
@@ -160,6 +209,13 @@
         <p>Try a different category or search term, or upload the first asset here.</p>
         <button type="button" class="btn btn-primary" id="emptyUploadBtn">Upload Model</button>
       </div>
+
+      <noscript>
+        <section class="empty-state">
+          <h2>3DHeaven — Free Community 3D Model Hub</h2>
+          <p>Browse free-for-all 3D models across Creatures &amp; Characters, Architecture &amp; Cities, Vehicles &amp; Mech, Props &amp; Weapons, Nature &amp; Foliage, Sci-Fi &amp; Hardware, and Abstract &amp; Art. Enable JavaScript to inspect models in real-time 3D, like assets, and upload with GitHub.</p>
+        </section>
+      </noscript>
     </main>
 
     <!-- Footer -->
@@ -259,6 +315,9 @@
           </div>
 
           <div class="viewer-actions">
+            <button type="button" class="btn btn-secondary btn-block like-btn" id="viewerLikeBtn">
+              ♡ Like (0)
+            </button>
             <button type="button" class="btn btn-primary btn-block" id="viewerDownloadBtn">
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -414,12 +473,13 @@
           <div class="form-grid-2">
             <div class="form-row">
               <label for="upAuthor">Creator *</label>
-              <input type="text" id="upAuthor" required placeholder="e.g. @yourhandle" maxlength="40" />
+              <input type="text" id="upAuthor" required readonly placeholder="Sign in with GitHub" maxlength="40" title="Locked to your signed-in GitHub handle" />
             </div>
             <div class="form-row">
               <label for="upLicense">License</label>
               <select id="upLicense">
-                <option value="Free for all" selected>Free for all</option>
+                <option value="CC0-1.0" selected>CC0-1.0 (Public Domain)</option>
+                <option value="Free for all">Free for all</option>
               </select>
             </div>
           </div>
@@ -539,7 +599,10 @@
           </div>
           <div class="form-row">
             <label for="editLicense">License</label>
-            <input type="text" id="editLicense" value="Free for all" readonly />
+            <select id="editLicense">
+              <option value="CC0-1.0">CC0-1.0 (Public Domain)</option>
+              <option value="Free for all">Free for all</option>
+            </select>
           </div>
         </div>
 
