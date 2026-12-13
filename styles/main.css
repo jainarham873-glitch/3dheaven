@@ -618,6 +618,41 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+}
+
+.card-meta-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.like-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.like-pill:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.like-pill.liked,
+.like-btn.liked {
+  color: #fb923c;
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
 }
 
 .card-tags {
@@ -1321,6 +1356,12 @@ html, body {
 .form-row select:focus,
 .form-row textarea:focus {
   border-color: var(--border-strong);
+}
+
+.form-row input[readonly] {
+  opacity: 0.78;
+  cursor: not-allowed;
+  color: var(--text-muted);
 }
 
 .field-hint {
