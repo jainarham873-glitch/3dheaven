@@ -25,6 +25,8 @@ import {
 } from "./supabase-auth.js";
 import {
   fetchSupabaseCatalog,
+  fetchSupabaseLikes,
+  toggleModelLike,
   uploadModelToHuggingFace,
   uploadThumbnailToHuggingFace,
   updateCloudModel,
@@ -32,12 +34,15 @@ import {
 } from "./supabase-db.js";
 
 const ADMIN_HANDLES = new Set(["jainarham873-glitch"]);
+const BASE_PAGE_TITLE = "3DHeaven — Free Community 3D Models, GLB & Asset Vault";
 
 const state = {
   repoCatalog: { site: {}, categories: [], models: [] },
   cloudCategories: [],
   cloudModels: [],
   cloudLoaded: false,
+  likeCounts: {},
+  likedModelIds: new Set(),
   localModels: [],
   categories: [],
   models: [],
@@ -113,6 +118,7 @@ const els = {
   statLicense: document.getElementById("statLicense"),
   statDate: document.getElementById("statDate"),
   viewerDownloadBtn: document.getElementById("viewerDownloadBtn"),
+  viewerLikeBtn: document.getElementById("viewerLikeBtn"),
   viewerCopyLinkBtn: document.getElementById("viewerCopyLinkBtn"),
   viewerEditBtn: document.getElementById("viewerEditBtn"),
   viewerDeleteLocalBtn: document.getElementById("viewerDeleteLocalBtn"),
@@ -281,7 +287,7 @@ function canEditModel(model) {
 }
 
 function formatLicenseLabel(license) {
-  if (!license || license === "CC0-1.0" || license === "CC-BY-4.0" || license === "MIT") {
+  if (!license || license === "CC-BY-4.0" || license === "MIT") {
     return "Free for all";
   }
   return license;
@@ -303,9 +309,7 @@ function updateAuthUI() {
       ? "3DHeaven Community Vault"
       : state.ghConfig.repo || "Community Library";
 
-    if (!els.upAuthor.value.trim()) {
-      els.upAuthor.value = `@${user.login}`;
-    }
+    els.upAuthor.value = `@${user.login}`;
   } else {
     els.repoBadgeText.textContent = "Login with GitHub";
     els.ghNavAvatarWrap.classList.add("hidden");
@@ -313,6 +317,7 @@ function updateAuthUI() {
 
     els.uploadAuthGate.classList.remove("hidden");
     els.uploadSignedBar.classList.add("hidden");
+    els.upAuthor.value = "";
   }
   if (state.models.length > 0) {
     renderGrid();
@@ -339,6 +344,11 @@ async function loadData() {
   state.ghConfig = loadGithubConfig(state.repoCatalog.site || {});
 
   const urlParams = new URLSearchParams(window.location.search);
+  const initialQuery = urlParams.get("q");
+  if (initialQuery) {
+    state.searchQuery = initialQuery;
+    els.searchInput.value = initialQuery;
+  }
   const authStatus = urlParams.get("auth");
   if (authStatus) {
     window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
@@ -368,6 +378,7 @@ async function loadData() {
           onSession: async ({ event, token, user, hasSupabaseSession }) => {
             if (event === "SIGNED_OUT") {
               state.hasSupabaseSession = false;
+              state.likedModelIds = new Set();
               saveGithubConfig({ ...state.ghConfig, token: "", user: null });
               state.ghConfig = loadGithubConfig(state.repoCatalog.site || {});
               updateAuthUI();
@@ -383,6 +394,15 @@ async function loadData() {
                   user: resolvedUser,
                 });
                 state.ghConfig = loadGithubConfig(state.repoCatalog.site || {});
+                if (resolvedUser.id) {
+                  const freshLikes = await fetchSupabaseLikes({
+                    supabaseUrl: state.ghConfig.supabaseUrl,
+                    supabaseAnonKey: state.ghConfig.supabaseAnonKey,
+                    currentUserId: resolvedUser.id,
+                  });
+                  state.likeCounts = freshLikes.likeCounts || state.likeCounts;
+                  state.likedModelIds = new Set(freshLikes.likedIds || []);
+                }
                 updateAuthUI();
                 if (token) showToast(`Signed in with GitHub as @${resolvedUser.login}!`, "success");
               }
@@ -392,12 +412,15 @@ async function loadData() {
         fetchSupabaseCatalog({
           supabaseUrl: state.ghConfig.supabaseUrl,
           supabaseAnonKey: state.ghConfig.supabaseAnonKey,
+          currentUserId: state.ghConfig.user?.id || "",
         }),
       ]);
 
       state.cloudCategories = cloudData?.categories || [];
       state.cloudModels = cloudData?.models || [];
       state.cloudLoaded = Boolean(cloudData?.ok);
+      state.likeCounts = cloudData?.likeCounts || {};
+      state.likedModelIds = new Set(cloudData?.likedIds || []);
 
       if (supaSession?.hasSupabaseSession) {
         state.hasSupabaseSession = true;
@@ -411,6 +434,15 @@ async function loadData() {
             user: resolvedUser,
           });
           state.ghConfig = loadGithubConfig(state.repoCatalog.site || {});
+          if (resolvedUser.id && (!cloudData?.likedIds?.length)) {
+            const freshLikes = await fetchSupabaseLikes({
+              supabaseUrl: state.ghConfig.supabaseUrl,
+              supabaseAnonKey: state.ghConfig.supabaseAnonKey,
+              currentUserId: resolvedUser.id,
+            });
+            state.likeCounts = freshLikes.likeCounts || state.likeCounts;
+            state.likedModelIds = new Set(freshLikes.likedIds || []);
+          }
         }
       }
     } catch (err) {
@@ -574,7 +606,9 @@ function getFilteredModels() {
     return true;
   });
 
-  if (state.sortBy === "name") {
+  if (state.sortBy === "most-liked") {
+    list.sort((a, b) => getLikeCount(b.id) - getLikeCount(a.id));
+  } else if (state.sortBy === "name") {
     list.sort((a, b) => a.title.localeCompare(b.title));
   } else if (state.sortBy === "size-asc") {
     list.sort((a, b) => (a.sizeBytes || 0) - (b.sizeBytes || 0));
@@ -681,7 +715,18 @@ function renderGrid() {
             </div>
             <div class="card-meta">
               <span>by ${escapeHtml(model.author || "Community")}</span>
-              <span>${model.triangles ? `${model.triangles.toLocaleString()} tris` : escapeHtml(cat.name)}</span>
+              <span class="card-meta-right">
+                <span>${model.triangles ? `${model.triangles.toLocaleString()} tris` : escapeHtml(cat.name)}</span>
+                <button
+                  type="button"
+                  class="like-pill ${isModelLiked(model.id) ? "liked" : ""}"
+                  data-action="like"
+                  data-id="${escapeHtml(model.id)}"
+                  aria-label="Like ${escapeHtml(model.title)}"
+                >
+                  ${isModelLiked(model.id) ? "♥" : "♡"} <span>${getLikeCount(model.id)}</span>
+                </button>
+              </span>
             </div>
             <div class="card-tags">${tagsHtml}</div>
             <div class="card-actions">
@@ -769,7 +814,9 @@ async function openViewer(modelId) {
   els.statDate.textContent = model.createdAt || "—";
 
   els.vpAnimControls.classList.add("hidden");
+  updateViewerLikeButton();
   els.viewerModal.classList.remove("hidden");
+  document.title = `${model.title} — 3DHeaven`;
   window.history.replaceState(null, "", `#model=${encodeURIComponent(model.id)}`);
 
   if (!previewable) {
@@ -834,8 +881,70 @@ function closeViewer() {
   els.viewerModal.classList.add("hidden");
   if (mainViewport) mainViewport.clearModel();
   state.activeModel = null;
+  document.title = BASE_PAGE_TITLE;
   if (window.location.hash.startsWith("#model=")) {
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }
+}
+
+function getLikeCount(modelId) {
+  return Number(state.likeCounts[modelId] || 0);
+}
+
+function isModelLiked(modelId) {
+  return state.likedModelIds.has(modelId);
+}
+
+function updateViewerLikeButton() {
+  if (!state.activeModel || !els.viewerLikeBtn) return;
+  const liked = isModelLiked(state.activeModel.id);
+  const count = getLikeCount(state.activeModel.id);
+  els.viewerLikeBtn.classList.toggle("liked", liked);
+  els.viewerLikeBtn.textContent = `${liked ? "♥ Liked" : "♡ Like"} (${count})`;
+}
+
+async function handleToggleLike(model) {
+  if (!model) return;
+  if (!isSignedIn() || !state.hasSupabaseSession) {
+    showToast("Sign in with GitHub to like models!", "info");
+    openGithubModal();
+    return;
+  }
+  if (model.isLocal || !model.isCloud) {
+    showToast("Publish this model to receive community likes.", "info");
+    return;
+  }
+
+  const nextLiked = !isModelLiked(model.id);
+  const prevCount = getLikeCount(model.id);
+  if (nextLiked) {
+    state.likedModelIds.add(model.id);
+    state.likeCounts[model.id] = prevCount + 1;
+  } else {
+    state.likedModelIds.delete(model.id);
+    state.likeCounts[model.id] = Math.max(0, prevCount - 1);
+  }
+
+  renderGrid();
+  updateViewerLikeButton();
+
+  try {
+    await toggleModelLike({
+      supabaseUrl: state.ghConfig.supabaseUrl,
+      supabaseAnonKey: state.ghConfig.supabaseAnonKey,
+      modelId: model.id,
+      like: nextLiked,
+    });
+  } catch (err) {
+    if (nextLiked) {
+      state.likedModelIds.delete(model.id);
+    } else {
+      state.likedModelIds.add(model.id);
+    }
+    state.likeCounts[model.id] = prevCount;
+    renderGrid();
+    updateViewerLikeButton();
+    showToast(`Could not update like: ${err.message}`, "error");
   }
 }
 
@@ -979,7 +1088,7 @@ function buildModelMetadataFromForm() {
     throw new Error("Step 2: Please upload a preview image for this model.");
   }
   const title = els.upTitle.value.trim();
-  const author = els.upAuthor.value.trim() || (state.ghConfig.user ? `@${state.ghConfig.user.login}` : "");
+  const author = state.ghConfig.user ? `@${state.ghConfig.user.login}` : els.upAuthor.value.trim();
   if (!title) throw new Error("Please enter a title.");
   if (!author) throw new Error("Please enter a creator name or sign in with GitHub.");
 
@@ -1096,6 +1205,7 @@ async function handlePublishGithub() {
 
       closeUploadModal();
       els.uploadForm.reset();
+      updateAuthUI();
       resetUploadFile();
       showToast(`"${published.title}" is now live on 3DHeaven!`, "success");
       return;
@@ -1252,6 +1362,7 @@ function openEditModal(modelId) {
   els.editCustomCategory.value = "";
   els.editAuthor.value = model.author || "";
   els.editLicense.value = formatLicenseLabel(model.license);
+  if (!els.editLicense.value) els.editLicense.value = "Free for all";
   els.editTags.value = (model.tags || []).join(", ");
   els.editDescription.value = model.description || "";
   els.editThumbPreview.src = model.thumbnailDataUrl || model.thumbnail || "assets/logo.jpg";
@@ -1328,6 +1439,7 @@ async function handleSaveEditModel(e) {
         author,
         tags,
         description: els.editDescription.value.trim(),
+        license: els.editLicense.value || "Free for all",
         thumbnailUrl,
       },
     });
@@ -1512,6 +1624,8 @@ async function handleGithubSignOut() {
     token: "",
     user: null,
   });
+  state.hasSupabaseSession = false;
+  state.likedModelIds = new Set();
   state.ghConfig = loadGithubConfig(state.repoCatalog.site || {});
   updateAuthUI();
   closeGithubModal();
@@ -1587,6 +1701,7 @@ function bindEvents() {
 
     if (action === "preview") openViewer(id);
     if (action === "download") downloadModel(model);
+    if (action === "like") handleToggleLike(model);
     if (action === "edit") openEditModal(id);
     if (action === "delete") handleDeleteModel(model);
   });
@@ -1628,6 +1743,10 @@ function bindEvents() {
     const playing = mainViewport?.toggleAnimation();
     els.vpAnimToggle.classList.toggle("active", playing);
     els.vpAnimToggle.textContent = playing ? "⏸ Anim" : "▶ Anim";
+  });
+
+  els.viewerLikeBtn.addEventListener("click", () => {
+    if (state.activeModel) handleToggleLike(state.activeModel);
   });
 
   els.viewerDownloadBtn.addEventListener("click", () => {

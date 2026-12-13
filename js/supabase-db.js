@@ -5,7 +5,7 @@ async function getClient(supabaseUrl, supabaseAnonKey) {
   return getSupabaseClient(supabaseUrl, supabaseAnonKey);
 }
 
-const LEGACY_LICENSES = new Set(["CC0-1.0", "CC-BY-4.0", "MIT"]);
+const LEGACY_LICENSES = new Set(["CC-BY-4.0", "MIT"]);
 
 function normalizeLicense(value) {
   return !value || LEGACY_LICENSES.has(value) ? "Free for all" : value;
@@ -32,25 +32,84 @@ function mapCloudRow(r) {
   };
 }
 
-export async function fetchSupabaseCatalog({ supabaseUrl, supabaseAnonKey }) {
+export async function fetchSupabaseCatalog({ supabaseUrl, supabaseAnonKey, currentUserId = "" }) {
   const supabase = await getClient(supabaseUrl, supabaseAnonKey);
-  if (!supabase) return { categories: [], models: [], ok: false };
+  if (!supabase) return { categories: [], models: [], likeCounts: {}, likedIds: [], ok: false };
 
   try {
-    const [{ data: cats }, { data: rows, error }] = await Promise.all([
+    const [{ data: cats }, { data: rows, error }, { data: likeRows }] = await Promise.all([
       supabase.from("categories").select("id, name, description"),
       supabase.from("models").select("*").order("inserted_at", { ascending: false }),
+      supabase.from("model_likes").select("model_id, user_id"),
     ]);
 
-    if (error) return { categories: [], models: [], ok: false };
+    if (error) return { categories: [], models: [], likeCounts: {}, likedIds: [], ok: false };
+
+    const likeCounts = {};
+    const likedIds = [];
+    for (const lr of likeRows || []) {
+      if (!lr?.model_id) continue;
+      likeCounts[lr.model_id] = (likeCounts[lr.model_id] || 0) + 1;
+      if (currentUserId && lr.user_id === currentUserId) {
+        likedIds.push(lr.model_id);
+      }
+    }
 
     return {
       categories: cats || [],
       models: (rows || []).map(mapCloudRow),
+      likeCounts,
+      likedIds,
       ok: true,
     };
   } catch {
-    return { categories: [], models: [], ok: false };
+    return { categories: [], models: [], likeCounts: {}, likedIds: [], ok: false };
+  }
+}
+
+export async function fetchSupabaseLikes({ supabaseUrl, supabaseAnonKey, currentUserId = "" }) {
+  const supabase = await getClient(supabaseUrl, supabaseAnonKey);
+  if (!supabase) return { likeCounts: {}, likedIds: [] };
+
+  try {
+    const { data: likeRows, error } = await supabase.from("model_likes").select("model_id, user_id");
+    if (error) return { likeCounts: {}, likedIds: [] };
+
+    const likeCounts = {};
+    const likedIds = [];
+    for (const lr of likeRows || []) {
+      if (!lr?.model_id) continue;
+      likeCounts[lr.model_id] = (likeCounts[lr.model_id] || 0) + 1;
+      if (currentUserId && lr.user_id === currentUserId) {
+        likedIds.push(lr.model_id);
+      }
+    }
+    return { likeCounts, likedIds };
+  } catch {
+    return { likeCounts: {}, likedIds: [] };
+  }
+}
+
+export async function toggleModelLike({ supabaseUrl, supabaseAnonKey, modelId, like }) {
+  const supabase = await getClient(supabaseUrl, supabaseAnonKey);
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { data: sessionData } = await supabase.auth.getSession();
+  const userId = sessionData?.session?.user?.id;
+  if (!userId) throw new Error("Please sign in with GitHub to like models.");
+
+  if (like) {
+    const { error } = await supabase
+      .from("model_likes")
+      .upsert({ model_id: modelId, user_id: userId }, { onConflict: "model_id,user_id" });
+    if (error) throw new Error(error.message);
+  } else {
+    const { error } = await supabase
+      .from("model_likes")
+      .delete()
+      .eq("model_id", modelId)
+      .eq("user_id", userId);
+    if (error) throw new Error(error.message);
   }
 }
 
@@ -312,7 +371,7 @@ export async function updateCloudModel({
       author: updates.author,
       tags: updates.tags,
       description: updates.description,
-      license: "Free for all",
+      license: updates.license || "CC0-1.0",
       ...(updates.thumbnailUrl ? { thumbnail_url: updates.thumbnailUrl } : {}),
     })
     .eq("id", modelId)
