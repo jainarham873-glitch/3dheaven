@@ -30,6 +30,7 @@ export function extractGithubUserFromSupabaseSession(session) {
   const login = meta.user_name || meta.preferred_username || meta.username || "";
   if (!login) return null;
   return {
+    id: session?.user?.id || "",
     login,
     name: meta.full_name || meta.name || login,
     avatar_url: meta.avatar_url || "",

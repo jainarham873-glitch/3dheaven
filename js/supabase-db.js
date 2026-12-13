@@ -5,9 +5,36 @@ async function getClient(supabaseUrl, supabaseAnonKey) {
   return getSupabaseClient(supabaseUrl, supabaseAnonKey);
 }
 
+const LEGACY_LICENSES = new Set(["CC0-1.0", "CC-BY-4.0", "MIT"]);
+
+function normalizeLicense(value) {
+  return !value || LEGACY_LICENSES.has(value) ? "Free for all" : value;
+}
+
+function mapCloudRow(r) {
+  return {
+    id: r.id,
+    title: r.title,
+    category: r.category,
+    author: r.author,
+    userId: r.user_id,
+    description: r.description,
+    tags: r.tags || [],
+    format: r.format,
+    file: r.file_url,
+    thumbnail: r.thumbnail_url,
+    sizeBytes: Number(r.size_bytes || 0),
+    triangles: Number(r.triangles || 0),
+    vertices: Number(r.vertices || 0),
+    license: normalizeLicense(r.license),
+    createdAt: r.created_at,
+    isCloud: true,
+  };
+}
+
 export async function fetchSupabaseCatalog({ supabaseUrl, supabaseAnonKey }) {
   const supabase = await getClient(supabaseUrl, supabaseAnonKey);
-  if (!supabase) return { categories: [], models: [] };
+  if (!supabase) return { categories: [], models: [], ok: false };
 
   try {
     const [{ data: cats }, { data: rows, error }] = await Promise.all([
@@ -15,30 +42,15 @@ export async function fetchSupabaseCatalog({ supabaseUrl, supabaseAnonKey }) {
       supabase.from("models").select("*").order("inserted_at", { ascending: false }),
     ]);
 
-    if (error) return { categories: [], models: [] };
+    if (error) return { categories: [], models: [], ok: false };
 
-    const models = (rows || []).map((r) => ({
-      id: r.id,
-      title: r.title,
-      category: r.category,
-      author: r.author,
-      userId: r.user_id,
-      description: r.description,
-      tags: r.tags || [],
-      format: r.format,
-      file: r.file_url,
-      thumbnail: r.thumbnail_url,
-      sizeBytes: Number(r.size_bytes || 0),
-      triangles: Number(r.triangles || 0),
-      vertices: Number(r.vertices || 0),
-      license: r.license || "CC0-1.0",
-      createdAt: r.created_at,
-      isCloud: true,
-    }));
-
-    return { categories: cats || [], models };
+    return {
+      categories: cats || [],
+      models: (rows || []).map(mapCloudRow),
+      ok: true,
+    };
   } catch {
-    return { categories: [], models: [] };
+    return { categories: [], models: [], ok: false };
   }
 }
 
@@ -226,7 +238,89 @@ export async function uploadModelToHuggingFace({
     },
   });
 
-  return result.model;
+  return mapCloudRow({ ...result.model, user_id: result.model.user_id });
+}
+
+export async function uploadThumbnailToHuggingFace({
+  supabaseUrl,
+  supabaseAnonKey,
+  modelId,
+  thumbExt = "png",
+  thumbnailDataUrl,
+  onProgress = () => {},
+}) {
+  const supabase = await getClient(supabaseUrl, supabaseAnonKey);
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { data: sessionData } = await supabase.auth.getSession();
+  const accessToken = sessionData?.session?.access_token;
+  if (!accessToken) throw new Error("Please log in with GitHub first.");
+
+  onProgress("Uploading preview image...");
+  const thumbBuffer = dataUrlToArrayBuffer(thumbnailDataUrl);
+  const path = `thumbnails/${modelId}-${Date.now().toString(36)}.${thumbExt}`;
+  const contentBase64 = arrayBufferToBase64(thumbBuffer);
+
+  const fnUrl = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/hf-upload`;
+  const res = await fetch(fnUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: supabaseAnonKey,
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({
+      action: "upload_thumb",
+      path,
+      contentBase64,
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data?.error || `Preview upload failed (${res.status})`);
+  return data.thumbnailUrl;
+}
+
+export async function updateCloudModel({
+  supabaseUrl,
+  supabaseAnonKey,
+  modelId,
+  updates,
+  customCategory = null,
+}) {
+  const supabase = await getClient(supabaseUrl, supabaseAnonKey);
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  if (customCategory?.id) {
+    const { error: catErr } = await supabase
+      .from("categories")
+      .upsert(
+        {
+          id: customCategory.id,
+          name: customCategory.name,
+          description: customCategory.description || "",
+        },
+        { onConflict: "id" },
+      );
+    if (catErr) throw new Error(catErr.message);
+  }
+
+  const { data, error } = await supabase
+    .from("models")
+    .update({
+      title: updates.title,
+      category: updates.category,
+      author: updates.author,
+      tags: updates.tags,
+      description: updates.description,
+      license: "Free for all",
+      ...(updates.thumbnailUrl ? { thumbnail_url: updates.thumbnailUrl } : {}),
+    })
+    .eq("id", modelId)
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return mapCloudRow(data);
 }
 
 export async function deleteCloudModel({ supabaseUrl, supabaseAnonKey, modelId }) {

@@ -26,13 +26,18 @@ import {
 import {
   fetchSupabaseCatalog,
   uploadModelToHuggingFace,
+  uploadThumbnailToHuggingFace,
+  updateCloudModel,
   deleteCloudModel,
 } from "./supabase-db.js";
+
+const ADMIN_HANDLES = new Set(["jainarham873-glitch"]);
 
 const state = {
   repoCatalog: { site: {}, categories: [], models: [] },
   cloudCategories: [],
   cloudModels: [],
+  cloudLoaded: false,
   localModels: [],
   categories: [],
   models: [],
@@ -61,6 +66,9 @@ const state = {
   uploadThumbDataUrl: null,
   uploadThumbExt: "png",
   uploadPreviewable: true,
+  editingModelId: null,
+  editThumbDataUrl: null,
+  editThumbExt: "png",
 };
 
 let mainViewport = null;
@@ -106,6 +114,7 @@ const els = {
   statDate: document.getElementById("statDate"),
   viewerDownloadBtn: document.getElementById("viewerDownloadBtn"),
   viewerCopyLinkBtn: document.getElementById("viewerCopyLinkBtn"),
+  viewerEditBtn: document.getElementById("viewerEditBtn"),
   viewerDeleteLocalBtn: document.getElementById("viewerDeleteLocalBtn"),
   closeViewerBtn: document.getElementById("closeViewerBtn"),
   vpAutoRotate: document.getElementById("vpAutoRotate"),
@@ -182,6 +191,25 @@ const els = {
   userUploadsCount: document.getElementById("userUploadsCount"),
   userUploadsList: document.getElementById("userUploadsList"),
 
+  // Admin Edit Model Modal
+  editModelModal: document.getElementById("editModelModal"),
+  editModelForm: document.getElementById("editModelForm"),
+  closeEditModalBtn: document.getElementById("closeEditModalBtn"),
+  cancelEditModelBtn: document.getElementById("cancelEditModelBtn"),
+  editTitle: document.getElementById("editTitle"),
+  editCategory: document.getElementById("editCategory"),
+  editCustomCategory: document.getElementById("editCustomCategory"),
+  editAuthor: document.getElementById("editAuthor"),
+  editLicense: document.getElementById("editLicense"),
+  editTags: document.getElementById("editTags"),
+  editDescription: document.getElementById("editDescription"),
+  editThumbPreview: document.getElementById("editThumbPreview"),
+  editThumbInput: document.getElementById("editThumbInput"),
+  editThumbPickBtn: document.getElementById("editThumbPickBtn"),
+  editThumbStatus: document.getElementById("editThumbStatus"),
+  editDeleteModelBtn: document.getElementById("editDeleteModelBtn"),
+  saveEditModelBtn: document.getElementById("saveEditModelBtn"),
+
   toastContainer: document.getElementById("toastContainer"),
 };
 
@@ -231,6 +259,34 @@ function isSignedIn() {
   return Boolean((state.ghConfig.token || state.hasSupabaseSession) && state.ghConfig.user?.login);
 }
 
+function isAdminUser() {
+  return isSignedIn() && ADMIN_HANDLES.has((state.ghConfig.user?.login || "").toLowerCase());
+}
+
+function canDeleteModel(model) {
+  if (!model) return false;
+  if (model.isLocal) return true;
+  if (!isSignedIn()) return false;
+  if (isAdminUser()) return true;
+  if (!model.isCloud) return false;
+  const currentId = state.ghConfig.user?.id;
+  if (currentId && model.userId) return model.userId === currentId;
+  const author = (model.author || "").toLowerCase().replace(/^@/, "");
+  const login = (state.ghConfig.user?.login || "").toLowerCase();
+  return Boolean(login && author === login);
+}
+
+function canEditModel(model) {
+  return Boolean(model && model.isCloud && isAdminUser());
+}
+
+function formatLicenseLabel(license) {
+  if (!license || license === "CC0-1.0" || license === "CC-BY-4.0" || license === "MIT") {
+    return "Free for all";
+  }
+  return license;
+}
+
 function updateAuthUI() {
   const user = state.ghConfig.user;
   if (isSignedIn()) {
@@ -257,6 +313,9 @@ function updateAuthUI() {
 
     els.uploadAuthGate.classList.remove("hidden");
     els.uploadSignedBar.classList.add("hidden");
+  }
+  if (state.models.length > 0) {
+    renderGrid();
   }
 }
 
@@ -338,6 +397,7 @@ async function loadData() {
 
       state.cloudCategories = cloudData?.categories || [];
       state.cloudModels = cloudData?.models || [];
+      state.cloudLoaded = Boolean(cloudData?.ok);
 
       if (supaSession?.hasSupabaseSession) {
         state.hasSupabaseSession = true;
@@ -414,7 +474,12 @@ function rebuildCatalogState() {
     }
   }
 
-  for (const m of [...(state.cloudModels || []), ...(state.repoCatalog.models || [])]) {
+  const fallbackRepoModels =
+    state.cloudLoaded && state.repoCatalog.site?.cloudCatalogPrimary
+      ? []
+      : state.repoCatalog.models || [];
+
+  for (const m of [...(state.cloudModels || []), ...fallbackRepoModels]) {
     if (m.category && !catMap.has(m.category)) {
       catMap.set(m.category, {
         id: m.category,
@@ -432,7 +497,7 @@ function rebuildCatalogState() {
   for (const m of (state.cloudModels || []).map((x) => ({ ...x, isLocal: false }))) {
     if (!seen.has(m.id)) { seen.add(m.id); combined.push(m); }
   }
-  for (const m of (state.repoCatalog.models || []).map((x) => ({ ...x, isLocal: false }))) {
+  for (const m of fallbackRepoModels.map((x) => ({ ...x, isLocal: false }))) {
     if (!seen.has(m.id)) { seen.add(m.id); combined.push(m); }
   }
   state.models = combined;
@@ -625,6 +690,14 @@ function renderGrid() {
               </button>
               <button type="button" class="btn btn-primary" data-action="download" data-id="${escapeHtml(model.id)}">Download</button>
             </div>
+            ${
+              canEditModel(model) || canDeleteModel(model)
+                ? `<div class="card-manage-row">
+                     ${canEditModel(model) ? `<button type="button" class="btn btn-ghost btn-sm" data-action="edit" data-id="${escapeHtml(model.id)}">Edit</button>` : ""}
+                     ${canDeleteModel(model) ? `<button type="button" class="btn btn-danger btn-sm" data-action="delete" data-id="${escapeHtml(model.id)}">Delete</button>` : ""}
+                   </div>`
+                : ""
+            }
           </div>
         </article>
       `;
@@ -676,13 +749,12 @@ async function openViewer(modelId) {
   els.viewerDescription.textContent = model.description || "Community-contributed asset on 3DHeaven.";
   els.viewerFormatBadge.textContent = model.format || "GLB";
   els.viewerCategoryBadge.textContent = cat.name;
-  const canDeleteCloud =
-    Boolean(model.isCloud) &&
-    isSignedIn() &&
-    (model.author || "").toLowerCase().replace(/^@/, "") === (state.ghConfig.user?.login || "").toLowerCase();
+  const canDeleteCloud = canDeleteModel(model);
+  const canEditCloud = canEditModel(model);
 
   els.viewerLocalBadge.classList.toggle("hidden", !model.isLocal);
-  els.viewerDeleteLocalBtn.classList.toggle("hidden", !(model.isLocal || canDeleteCloud));
+  els.viewerEditBtn.classList.toggle("hidden", !canEditCloud);
+  els.viewerDeleteLocalBtn.classList.toggle("hidden", !canDeleteCloud);
   els.viewerDeleteLocalBtn.textContent = model.isLocal ? "Remove Local Draft" : "Delete Model";
 
   els.viewerTags.innerHTML = (model.tags || [])
@@ -693,7 +765,7 @@ async function openViewer(modelId) {
   els.statVertices.textContent = model.vertices ? model.vertices.toLocaleString() : "—";
   els.statMeshes.textContent = "—";
   els.statSize.textContent = formatBytes(model.sizeBytes);
-  els.statLicense.textContent = model.license || "CC0-1.0";
+  els.statLicense.textContent = formatLicenseLabel(model.license);
   els.statDate.textContent = model.createdAt || "—";
 
   els.vpAnimControls.classList.add("hidden");
@@ -949,7 +1021,7 @@ function buildModelMetadataFromForm() {
     sizeBytes: state.uploadBuffer.byteLength,
     triangles: state.uploadStats.triangles || 0,
     vertices: state.uploadStats.vertices || 0,
-    license: els.upLicense.value,
+    license: els.upLicense.value || "Free for all",
     createdAt: new Date().toISOString().slice(0, 10),
   };
 }
@@ -1112,11 +1184,192 @@ function hasOAuthConfigured(cfg = state.ghConfig) {
   );
 }
 
+async function handleDeleteModel(target) {
+  if (!target || !canDeleteModel(target)) {
+    showToast("You can only delete models you uploaded.", "error");
+    return false;
+  }
+
+  const label = target.isLocal ? `Remove local draft "${target.title}"?` : `Delete "${target.title}" from 3DHeaven?`;
+  if (!window.confirm(label)) return false;
+
+  if (target.isLocal) {
+    await deleteLocalModel(target.id);
+    state.localModels = await getAllLocalModels();
+    rebuildCatalogState();
+    if (state.activeModel?.id === target.id) closeViewer();
+    if (state.editingModelId === target.id) closeEditModal();
+    renderAll();
+    if (!els.githubModal.classList.contains("hidden") && state.ghConfig.user?.login) {
+      renderUserUploads(state.ghConfig.user.login);
+    }
+    showToast("Removed local draft.", "info");
+    return true;
+  }
+
+  if (target.isCloud) {
+    try {
+      await deleteCloudModel({
+        supabaseUrl: state.ghConfig.supabaseUrl,
+        supabaseAnonKey: state.ghConfig.supabaseAnonKey,
+        modelId: target.id,
+      });
+      state.cloudModels = (state.cloudModels || []).filter((m) => m.id !== target.id);
+      rebuildCatalogState();
+      if (state.activeModel?.id === target.id) closeViewer();
+      if (state.editingModelId === target.id) closeEditModal();
+      renderAll();
+      if (!els.githubModal.classList.contains("hidden") && state.ghConfig.user?.login) {
+        renderUserUploads(state.ghConfig.user.login);
+      }
+      showToast(`Deleted "${target.title}" from 3DHeaven.`, "info");
+      return true;
+    } catch (err) {
+      showToast(`Could not delete model: ${err.message}`, "error");
+      return false;
+    }
+  }
+  return false;
+}
+
+function openEditModal(modelId) {
+  const model = state.models.find((m) => m.id === modelId);
+  if (!model || !canEditModel(model)) {
+    showToast("Only @jainarham873-glitch can edit models.", "error");
+    return;
+  }
+
+  state.editingModelId = model.id;
+  state.editThumbDataUrl = null;
+  state.editThumbExt = "png";
+
+  els.editCategory.innerHTML = state.categories
+    .map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`)
+    .join("");
+
+  els.editTitle.value = model.title || "";
+  els.editCategory.value = model.category || (state.categories[0]?.id || "props");
+  els.editCustomCategory.value = "";
+  els.editAuthor.value = model.author || "";
+  els.editLicense.value = formatLicenseLabel(model.license);
+  els.editTags.value = (model.tags || []).join(", ");
+  els.editDescription.value = model.description || "";
+  els.editThumbPreview.src = model.thumbnailDataUrl || model.thumbnail || "assets/logo.jpg";
+  els.editThumbInput.value = "";
+  els.editThumbStatus.textContent = "Keeping current preview";
+  els.editModelModal.classList.remove("hidden");
+}
+
+function closeEditModal() {
+  state.editingModelId = null;
+  state.editThumbDataUrl = null;
+  els.editModelModal.classList.add("hidden");
+}
+
+async function handleSaveEditModel(e) {
+  e.preventDefault();
+  const model = state.models.find((m) => m.id === state.editingModelId);
+  if (!model || !canEditModel(model)) return;
+
+  const title = els.editTitle.value.trim();
+  const author = els.editAuthor.value.trim();
+  if (!title) {
+    showToast("Title is required.", "error");
+    return;
+  }
+  if (!author) {
+    showToast("Creator is required.", "error");
+    return;
+  }
+
+  const customName = els.editCustomCategory.value.trim();
+  let categoryId = els.editCategory.value;
+  let customCategory = null;
+  if (customName) {
+    categoryId = slugify(customName);
+    customCategory = {
+      id: categoryId,
+      name: customName,
+      description: `Community category: ${customName}`,
+    };
+  }
+
+  const tags = els.editTags.value
+    .split(",")
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+
+  try {
+    els.saveEditModelBtn.disabled = true;
+    els.saveEditModelBtn.textContent = "Saving...";
+
+    let thumbnailUrl = null;
+    if (state.editThumbDataUrl) {
+      thumbnailUrl = await uploadThumbnailToHuggingFace({
+        supabaseUrl: state.ghConfig.supabaseUrl,
+        supabaseAnonKey: state.ghConfig.supabaseAnonKey,
+        modelId: model.id,
+        thumbExt: state.editThumbExt || "png",
+        thumbnailDataUrl: state.editThumbDataUrl,
+        onProgress: (msg) => {
+          els.saveEditModelBtn.textContent = msg;
+        },
+      });
+    }
+
+    const updated = await updateCloudModel({
+      supabaseUrl: state.ghConfig.supabaseUrl,
+      supabaseAnonKey: state.ghConfig.supabaseAnonKey,
+      modelId: model.id,
+      customCategory,
+      updates: {
+        title,
+        category: categoryId,
+        author,
+        tags,
+        description: els.editDescription.value.trim(),
+        thumbnailUrl,
+      },
+    });
+
+    state.cloudModels = (state.cloudModels || []).map((m) => (m.id === updated.id ? updated : m));
+    if (customCategory && !(state.cloudCategories || []).some((c) => c.id === customCategory.id)) {
+      state.cloudCategories = [...(state.cloudCategories || []), customCategory];
+    }
+    rebuildCatalogState();
+    renderAll();
+
+    if (state.activeModel?.id === updated.id) {
+      state.activeModel = updated;
+      els.viewerTitle.textContent = updated.title;
+      els.viewerAuthor.textContent = updated.author;
+      els.viewerDescription.textContent = updated.description || "Community-contributed asset on 3DHeaven.";
+      els.viewerCategoryBadge.textContent = getCategoryInfo(updated.category).name;
+      els.statLicense.textContent = formatLicenseLabel(updated.license);
+      els.viewerTags.innerHTML = (updated.tags || [])
+        .map((t) => `<span class="tag-chip">#${escapeHtml(t)}</span>`)
+        .join("");
+    }
+
+    if (!els.githubModal.classList.contains("hidden") && state.ghConfig.user?.login) {
+      renderUserUploads(state.ghConfig.user.login);
+    }
+
+    closeEditModal();
+    showToast(`Saved changes to "${updated.title}"!`, "success");
+  } catch (err) {
+    showToast(`Could not update model: ${err.message}`, "error");
+  } finally {
+    els.saveEditModelBtn.disabled = false;
+    els.saveEditModelBtn.textContent = "Save Changes";
+  }
+}
+
 function renderUserUploads(login) {
   const handle = (login || "").toLowerCase();
   const mine = state.models.filter((m) => {
     const author = (m.author || "").toLowerCase().replace(/^@/, "");
-    return author === handle || Boolean(m.isLocal);
+    return author === handle || Boolean(m.isLocal) || (m.userId && m.userId === state.ghConfig.user?.id);
   });
 
   els.userUploadsCount.textContent = String(mine.length);
@@ -1149,9 +1402,21 @@ function renderUserUploads(login) {
             <strong>${escapeHtml(m.title)}</strong>
             <span>${escapeHtml(cat.name)} • ${escapeHtml(m.format || "GLB")} • ${formatBytes(m.sizeBytes)}</span>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" data-profile-inspect="${escapeHtml(m.id)}">
-            Inspect
-          </button>
+          <div class="user-upload-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-profile-inspect="${escapeHtml(m.id)}">
+              Inspect
+            </button>
+            ${
+              canEditModel(m)
+                ? `<button type="button" class="btn btn-ghost btn-sm" data-profile-edit="${escapeHtml(m.id)}">Edit</button>`
+                : ""
+            }
+            ${
+              canDeleteModel(m)
+                ? `<button type="button" class="btn btn-danger btn-sm" data-profile-delete="${escapeHtml(m.id)}">Delete</button>`
+                : ""
+            }
+          </div>
         </div>
       `;
     })
@@ -1270,6 +1535,7 @@ function bindEvents() {
       e.preventDefault();
       els.searchInput.focus();
     } else if (e.key === "Escape") {
+      if (!els.editModelModal.classList.contains("hidden")) closeEditModal();
       if (!els.viewerModal.classList.contains("hidden")) closeViewer();
       if (!els.uploadModal.classList.contains("hidden")) closeUploadModal();
       if (!els.githubModal.classList.contains("hidden")) closeGithubModal();
@@ -1321,6 +1587,8 @@ function bindEvents() {
 
     if (action === "preview") openViewer(id);
     if (action === "download") downloadModel(model);
+    if (action === "edit") openEditModal(id);
+    if (action === "delete") handleDeleteModel(model);
   });
 
   // Viewer controls
@@ -1377,34 +1645,13 @@ function bindEvents() {
     }
   });
 
+  els.viewerEditBtn.addEventListener("click", () => {
+    if (state.activeModel) openEditModal(state.activeModel.id);
+  });
+
   els.viewerDeleteLocalBtn.addEventListener("click", async () => {
     if (!state.activeModel) return;
-    const target = state.activeModel;
-    if (target.isLocal) {
-      await deleteLocalModel(target.id);
-      state.localModels = await getAllLocalModels();
-      rebuildCatalogState();
-      closeViewer();
-      renderAll();
-      showToast("Removed local draft.", "info");
-      return;
-    }
-    if (target.isCloud) {
-      try {
-        await deleteCloudModel({
-          supabaseUrl: state.ghConfig.supabaseUrl,
-          supabaseAnonKey: state.ghConfig.supabaseAnonKey,
-          modelId: target.id,
-        });
-        state.cloudModels = (state.cloudModels || []).filter((m) => m.id !== target.id);
-        rebuildCatalogState();
-        closeViewer();
-        renderAll();
-        showToast("Deleted model from 3DHeaven.", "info");
-      } catch (err) {
-        showToast(`Could not delete model: ${err.message}`, "error");
-      }
-    }
+    await handleDeleteModel(state.activeModel);
   });
 
   // Upload modal
@@ -1476,13 +1723,52 @@ function bindEvents() {
 
   els.ghOAuthBtn.addEventListener("click", handleContinueWithGithub);
   els.ghSignOutBtn.addEventListener("click", handleGithubSignOut);
-  els.userUploadsList.addEventListener("click", (e) => {
+  els.userUploadsList.addEventListener("click", async (e) => {
     const inspectBtn = e.target.closest("[data-profile-inspect]");
-    if (!inspectBtn) return;
-    const id = inspectBtn.dataset.profileInspect;
-    closeGithubModal();
-    openViewer(id);
+    if (inspectBtn) {
+      const id = inspectBtn.dataset.profileInspect;
+      closeGithubModal();
+      openViewer(id);
+      return;
+    }
+    const editBtn = e.target.closest("[data-profile-edit]");
+    if (editBtn) {
+      openEditModal(editBtn.dataset.profileEdit);
+      return;
+    }
+    const deleteBtn = e.target.closest("[data-profile-delete]");
+    if (deleteBtn) {
+      const target = state.models.find((m) => m.id === deleteBtn.dataset.profileDelete);
+      if (target) await handleDeleteModel(target);
+    }
   });
+
+  // Admin Edit Model modal
+  els.closeEditModalBtn.addEventListener("click", closeEditModal);
+  els.cancelEditModelBtn.addEventListener("click", closeEditModal);
+  els.editModelModal.addEventListener("click", (e) => {
+    if (e.target === els.editModelModal) closeEditModal();
+  });
+  els.editThumbPickBtn.addEventListener("click", () => els.editThumbInput.click());
+  els.editThumbInput.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const extMatch = file.name.split(".").pop()?.toLowerCase();
+    const ext = ["png", "jpg", "jpeg", "webp"].includes(extMatch) ? (extMatch === "jpeg" ? "jpg" : extMatch) : "png";
+    const reader = new FileReader();
+    reader.onload = () => {
+      state.editThumbDataUrl = reader.result;
+      state.editThumbExt = ext;
+      els.editThumbPreview.src = reader.result;
+      els.editThumbStatus.textContent = `${file.name} (${formatBytes(file.size)})`;
+    };
+    reader.readAsDataURL(file);
+  });
+  els.editDeleteModelBtn.addEventListener("click", async () => {
+    const target = state.models.find((m) => m.id === state.editingModelId);
+    if (target) await handleDeleteModel(target);
+  });
+  els.editModelForm.addEventListener("submit", handleSaveEditModel);
 }
 
 bindEvents();
