@@ -23,9 +23,16 @@ import {
   startSupabaseGithubOAuth,
   signOutSupabase,
 } from "./supabase-auth.js";
+import {
+  fetchSupabaseCatalog,
+  uploadModelToHuggingFace,
+  deleteCloudModel,
+} from "./supabase-db.js";
 
 const state = {
   repoCatalog: { site: {}, categories: [], models: [] },
+  cloudCategories: [],
+  cloudModels: [],
   localModels: [],
   categories: [],
   models: [],
@@ -33,6 +40,7 @@ const state = {
   activeFormat: "all",
   sortBy: "newest",
   searchQuery: "",
+  hasSupabaseSession: false,
   ghConfig: {
     repo: "",
     branch: "main",
@@ -60,7 +68,9 @@ let uploadViewport = null;
 
 // DOM references
 const els = {
+  searchForm: document.getElementById("searchForm"),
   searchInput: document.getElementById("searchInput"),
+  searchBtn: document.getElementById("searchBtn"),
   categoryPills: document.getElementById("categoryPills"),
   formatFilter: document.getElementById("formatFilter"),
   sortSelect: document.getElementById("sortSelect"),
@@ -152,8 +162,10 @@ const els = {
   publishGithubBtn: document.getElementById("publishGithubBtn"),
   exportPackBtn: document.getElementById("exportPackBtn"),
 
-  // GitHub Login Modal
+  // GitHub Login & Profile Modal
   githubModal: document.getElementById("githubModal"),
+  githubModalTitle: document.getElementById("githubModalTitle"),
+  githubModalSubtitle: document.getElementById("githubModalSubtitle"),
   githubSettingsBtn: document.getElementById("githubSettingsBtn"),
   footerRepoLink: document.getElementById("footerRepoLink"),
   closeGithubBtn: document.getElementById("closeGithubBtn"),
@@ -163,19 +175,12 @@ const els = {
   ghModalName: document.getElementById("ghModalName"),
   ghModalHandle: document.getElementById("ghModalHandle"),
   ghSignOutBtn: document.getElementById("ghSignOutBtn"),
+  ghOauthHero: document.getElementById("ghOauthHero"),
   ghOAuthBtn: document.getElementById("ghOAuthBtn"),
   ghOAuthStatusNote: document.getElementById("ghOAuthStatusNote"),
-  ghOAuthSetupDetails: document.getElementById("ghOAuthSetupDetails"),
-  ghSupabaseUrlInput: document.getElementById("ghSupabaseUrlInput"),
-  ghSupabaseAnonKeyInput: document.getElementById("ghSupabaseAnonKeyInput"),
-  ghOAuthClientIdInput: document.getElementById("ghOAuthClientIdInput"),
-  ghOAuthExchangeInput: document.getElementById("ghOAuthExchangeInput"),
-  ghAppwriteEndpointInput: document.getElementById("ghAppwriteEndpointInput"),
-  ghAppwriteProjectInput: document.getElementById("ghAppwriteProjectInput"),
-  ghRepoInput: document.getElementById("ghRepoInput"),
-  ghBranchInput: document.getElementById("ghBranchInput"),
-  ghTokenInput: document.getElementById("ghTokenInput"),
-  saveGhSettingsBtn: document.getElementById("saveGhSettingsBtn"),
+  userUploadsSection: document.getElementById("userUploadsSection"),
+  userUploadsCount: document.getElementById("userUploadsCount"),
+  userUploadsList: document.getElementById("userUploadsList"),
 
   toastContainer: document.getElementById("toastContainer"),
 };
@@ -223,7 +228,7 @@ function getCategoryInfo(categoryId) {
 }
 
 function isSignedIn() {
-  return Boolean(state.ghConfig.token && state.ghConfig.user?.login);
+  return Boolean((state.ghConfig.token || state.hasSupabaseSession) && state.ghConfig.user?.login);
 }
 
 function updateAuthUI() {
@@ -238,7 +243,9 @@ function updateAuthUI() {
     els.uploadSignedBar.classList.remove("hidden");
     els.uploadUserAvatar.src = user.avatar_url;
     els.uploadUserName.textContent = `${user.name} (@${user.login})`;
-    els.uploadRepoTarget.textContent = state.ghConfig.repo || "Set repository in Account / Repo";
+    els.uploadRepoTarget.textContent = state.repoCatalog.site?.hfUploadEnabled
+      ? "Hugging Face + Supabase"
+      : state.ghConfig.repo || "Community Library";
 
     if (!els.upAuthor.value.trim()) {
       els.upAuthor.value = `@${user.login}`;
@@ -295,37 +302,59 @@ async function loadData() {
 
   if (state.ghConfig.supabaseUrl && state.ghConfig.supabaseAnonKey) {
     try {
-      const supaSession = await initSupabaseAuth({
-        supabaseUrl: state.ghConfig.supabaseUrl,
-        supabaseAnonKey: state.ghConfig.supabaseAnonKey,
-        onSession: async ({ event, token, user }) => {
-          if (event === "SIGNED_OUT") {
-            saveGithubConfig({ ...state.ghConfig, token: "", user: null });
-            state.ghConfig = loadGithubConfig(state.repoCatalog.site || {});
-            updateAuthUI();
-            return;
-          }
-          if (token) {
-            const resolvedUser = user || (await fetchGithubUser(token).catch(() => null));
-            if (resolvedUser) {
-              saveGithubConfig({ ...state.ghConfig, token, user: resolvedUser });
+      const [supaSession, cloudData] = await Promise.all([
+        initSupabaseAuth({
+          supabaseUrl: state.ghConfig.supabaseUrl,
+          supabaseAnonKey: state.ghConfig.supabaseAnonKey,
+          onSession: async ({ event, token, user, hasSupabaseSession }) => {
+            if (event === "SIGNED_OUT") {
+              state.hasSupabaseSession = false;
+              saveGithubConfig({ ...state.ghConfig, token: "", user: null });
               state.ghConfig = loadGithubConfig(state.repoCatalog.site || {});
               updateAuthUI();
-              showToast(`Signed in with GitHub as @${resolvedUser.login}!`, "success");
+              return;
             }
-          }
-        },
-      });
-      if (supaSession?.token) {
+            state.hasSupabaseSession = Boolean(hasSupabaseSession);
+            if (token || user) {
+              const resolvedUser = user || (token ? await fetchGithubUser(token).catch(() => null) : null);
+              if (resolvedUser) {
+                saveGithubConfig({
+                  ...state.ghConfig,
+                  token: token || state.ghConfig.token,
+                  user: resolvedUser,
+                });
+                state.ghConfig = loadGithubConfig(state.repoCatalog.site || {});
+                updateAuthUI();
+                if (token) showToast(`Signed in with GitHub as @${resolvedUser.login}!`, "success");
+              }
+            }
+          },
+        }),
+        fetchSupabaseCatalog({
+          supabaseUrl: state.ghConfig.supabaseUrl,
+          supabaseAnonKey: state.ghConfig.supabaseAnonKey,
+        }),
+      ]);
+
+      state.cloudCategories = cloudData?.categories || [];
+      state.cloudModels = cloudData?.models || [];
+
+      if (supaSession?.hasSupabaseSession) {
+        state.hasSupabaseSession = true;
         const resolvedUser =
-          supaSession.user || (await fetchGithubUser(supaSession.token).catch(() => null));
+          supaSession.user ||
+          (supaSession.token ? await fetchGithubUser(supaSession.token).catch(() => null) : null);
         if (resolvedUser) {
-          saveGithubConfig({ ...state.ghConfig, token: supaSession.token, user: resolvedUser });
+          saveGithubConfig({
+            ...state.ghConfig,
+            token: supaSession.token || state.ghConfig.token,
+            user: resolvedUser,
+          });
           state.ghConfig = loadGithubConfig(state.repoCatalog.site || {});
         }
       }
     } catch (err) {
-      console.warn("Supabase auth init warning:", err);
+      console.warn("Supabase init warning:", err);
     }
   }
 
@@ -370,6 +399,11 @@ function rebuildCatalogState() {
   for (const cat of state.repoCatalog.categories || []) {
     catMap.set(cat.id, { ...cat });
   }
+  for (const cat of state.cloudCategories || []) {
+    if (cat?.id && !catMap.has(cat.id)) {
+      catMap.set(cat.id, { ...cat });
+    }
+  }
 
   for (const m of state.localModels) {
     if (m.category && !catMap.has(m.category)) {
@@ -380,7 +414,7 @@ function rebuildCatalogState() {
     }
   }
 
-  for (const m of state.repoCatalog.models || []) {
+  for (const m of [...(state.cloudModels || []), ...(state.repoCatalog.models || [])]) {
     if (m.category && !catMap.has(m.category)) {
       catMap.set(m.category, {
         id: m.category,
@@ -390,29 +424,88 @@ function rebuildCatalogState() {
   }
 
   state.categories = Array.from(catMap.values());
-  const repoModels = (state.repoCatalog.models || []).map((m) => ({ ...m, isLocal: false }));
-  const localModels = state.localModels.map((m) => ({ ...m, isLocal: true }));
-  state.models = [...localModels, ...repoModels];
+  const seen = new Set();
+  const combined = [];
+  for (const m of state.localModels.map((x) => ({ ...x, isLocal: true }))) {
+    if (!seen.has(m.id)) { seen.add(m.id); combined.push(m); }
+  }
+  for (const m of (state.cloudModels || []).map((x) => ({ ...x, isLocal: false }))) {
+    if (!seen.has(m.id)) { seen.add(m.id); combined.push(m); }
+  }
+  for (const m of (state.repoCatalog.models || []).map((x) => ({ ...x, isLocal: false }))) {
+    if (!seen.has(m.id)) { seen.add(m.id); combined.push(m); }
+  }
+  state.models = combined;
+}
+
+function collapseRepeats(str) {
+  return str.replace(/(.)\1+/g, "$1");
+}
+
+function editDistance(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > 2) return 3;
+  const dp = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const temp = dp[j];
+      if (a[i - 1] === b[j - 1]) {
+        dp[j] = prev;
+      } else {
+        dp[j] = 1 + Math.min(prev, dp[j], dp[j - 1]);
+      }
+      prev = temp;
+    }
+  }
+  return dp[n];
+}
+
+function matchesSearchQuery(model, rawQuery) {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+
+  const cat = getCategoryInfo(model.category);
+  const haystack = [
+    model.title,
+    model.author,
+    model.description,
+    model.format,
+    cat.name,
+    ...(model.tags || []),
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  if (haystack.includes(q)) return true;
+
+  const collapsedHaystack = collapseRepeats(haystack);
+  const queryWords = q.split(/\s+/).filter(Boolean);
+  const modelWords = haystack.split(/[^a-z0-9]+/).filter(Boolean);
+
+  return queryWords.every((qw) => {
+    if (haystack.includes(qw)) return true;
+    const cqw = collapseRepeats(qw);
+    if (cqw.length >= 2 && collapsedHaystack.includes(cqw)) return true;
+
+    const maxDist = qw.length <= 3 ? 0 : qw.length <= 5 ? 1 : 2;
+    return modelWords.some((mw) => {
+      if (mw.includes(qw) || mw.includes(cqw)) return true;
+      if (maxDist > 0 && (editDistance(qw, mw) <= maxDist || editDistance(cqw, collapseRepeats(mw)) <= maxDist)) {
+        return true;
+      }
+      return false;
+    });
+  });
 }
 
 function getFilteredModels() {
-  const q = state.searchQuery.trim().toLowerCase();
   const list = state.models.filter((m) => {
     if (state.activeCategory !== "all" && m.category !== state.activeCategory) return false;
     if (state.activeFormat !== "all" && (m.format || "").toUpperCase() !== state.activeFormat) return false;
-    if (q) {
-      const cat = getCategoryInfo(m.category);
-      const haystack = [
-        m.title,
-        m.author,
-        m.description,
-        cat.name,
-        ...(m.tags || []),
-      ]
-        .join(" ")
-        .toLowerCase();
-      if (!haystack.includes(q)) return false;
-    }
+    if (!matchesSearchQuery(m, state.searchQuery)) return false;
     return true;
   });
 
@@ -583,8 +676,14 @@ async function openViewer(modelId) {
   els.viewerDescription.textContent = model.description || "Community-contributed asset on 3DHeaven.";
   els.viewerFormatBadge.textContent = model.format || "GLB";
   els.viewerCategoryBadge.textContent = cat.name;
+  const canDeleteCloud =
+    Boolean(model.isCloud) &&
+    isSignedIn() &&
+    (model.author || "").toLowerCase().replace(/^@/, "") === (state.ghConfig.user?.login || "").toLowerCase();
+
   els.viewerLocalBadge.classList.toggle("hidden", !model.isLocal);
-  els.viewerDeleteLocalBtn.classList.toggle("hidden", !model.isLocal);
+  els.viewerDeleteLocalBtn.classList.toggle("hidden", !(model.isLocal || canDeleteCloud));
+  els.viewerDeleteLocalBtn.textContent = model.isLocal ? "Remove Local Draft" : "Delete Model";
 
   els.viewerTags.innerHTML = (model.tags || [])
     .map((t) => `<span class="tag-chip">#${escapeHtml(t)}</span>`)
@@ -882,13 +981,18 @@ async function handlePublishLocal(e) {
 async function handlePublishGithub() {
   if (!isSignedIn()) {
     openGithubModal();
-    showToast("Please sign in with GitHub to upload files.", "info");
+    showToast("Please sign in with GitHub to publish models.", "info");
     return;
   }
 
-  if (!state.ghConfig.repo) {
-    openGithubModal();
-    showToast("Enter your target GitHub repository (owner/repo).", "info");
+  const useHuggingFace = Boolean(
+    state.repoCatalog.site?.hfUploadEnabled &&
+    state.ghConfig.supabaseUrl &&
+    state.ghConfig.supabaseAnonKey,
+  );
+
+  if (!useHuggingFace && !state.ghConfig.repo) {
+    showToast("Repository is not configured.", "error");
     return;
   }
 
@@ -897,6 +1001,33 @@ async function handlePublishGithub() {
 
     els.publishGithubBtn.disabled = true;
     els.publishGithubBtn.textContent = "Uploading...";
+
+    if (useHuggingFace) {
+      const published = await uploadModelToHuggingFace({
+        supabaseUrl: state.ghConfig.supabaseUrl,
+        supabaseAnonKey: state.ghConfig.supabaseAnonKey,
+        modelEntry: meta,
+        fileBuffer: state.uploadBuffer,
+        thumbnailDataUrl: state.uploadThumbDataUrl,
+        onProgress: (msg) => {
+          els.publishGithubBtn.textContent = msg;
+        },
+      });
+
+      state.cloudModels = [published, ...(state.cloudModels || [])];
+      if (meta.customCategory) {
+        state.cloudCategories = [...(state.cloudCategories || []), meta.customCategory];
+      }
+      rebuildCatalogState();
+      state.activeCategory = published.category;
+      renderAll();
+
+      closeUploadModal();
+      els.uploadForm.reset();
+      resetUploadFile();
+      showToast(`"${published.title}" is now live on 3DHeaven!`, "success");
+      return;
+    }
 
     const result = await publishModelToGithub({
       repo: state.ghConfig.repo,
@@ -923,10 +1054,10 @@ async function handlePublishGithub() {
     }
   } catch (err) {
     console.error(err);
-    showToast(`GitHub upload failed: ${err.message}`, "error");
+    showToast(`Upload failed: ${err.message}`, "error");
   } finally {
     els.publishGithubBtn.disabled = false;
-    els.publishGithubBtn.textContent = "Upload to GitHub";
+    els.publishGithubBtn.textContent = "Publish Model";
   }
 }
 
@@ -981,28 +1112,70 @@ function hasOAuthConfigured(cfg = state.ghConfig) {
   );
 }
 
+function renderUserUploads(login) {
+  const handle = (login || "").toLowerCase();
+  const mine = state.models.filter((m) => {
+    const author = (m.author || "").toLowerCase().replace(/^@/, "");
+    return author === handle || Boolean(m.isLocal);
+  });
+
+  els.userUploadsCount.textContent = String(mine.length);
+  if (mine.length === 0) {
+    els.userUploadsList.innerHTML = `
+      <div class="user-uploads-empty">
+        <span>You haven't uploaded any models yet.</span>
+        <button type="button" class="btn btn-primary btn-sm" id="profileUploadBtn">Upload Model</button>
+      </div>
+    `;
+    document.getElementById("profileUploadBtn")?.addEventListener("click", () => {
+      closeGithubModal();
+      openUploadModal();
+    });
+    return;
+  }
+
+  els.userUploadsList.innerHTML = mine
+    .map((m) => {
+      const cat = getCategoryInfo(m.category);
+      const thumb = m.thumbnailDataUrl || m.thumbnail || "";
+      return `
+        <div class="user-upload-item">
+          ${
+            thumb
+              ? `<img class="user-upload-thumb" src="${escapeHtml(thumb)}" alt="${escapeHtml(m.title)}" />`
+              : `<div class="user-upload-thumb"></div>`
+          }
+          <div class="user-upload-info">
+            <strong>${escapeHtml(m.title)}</strong>
+            <span>${escapeHtml(cat.name)} • ${escapeHtml(m.format || "GLB")} • ${formatBytes(m.sizeBytes)}</span>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" data-profile-inspect="${escapeHtml(m.id)}">
+            Inspect
+          </button>
+        </div>
+      `;
+    })
+    .join("");
+}
+
 function openGithubModal() {
-  els.ghRepoInput.value = state.ghConfig.repo || "";
-  els.ghBranchInput.value = state.ghConfig.branch || "main";
-  els.ghSupabaseUrlInput.value = state.ghConfig.supabaseUrl || "";
-  els.ghSupabaseAnonKeyInput.value = state.ghConfig.supabaseAnonKey || "";
-  els.ghAppwriteEndpointInput.value = state.ghConfig.appwriteEndpoint || "https://cloud.appwrite.io/v1";
-  els.ghAppwriteProjectInput.value = state.ghConfig.appwriteProjectId || "";
-  els.ghOAuthClientIdInput.value = state.ghConfig.oauthClientId || "";
-  els.ghOAuthExchangeInput.value = state.ghConfig.oauthExchangeUrl || "";
-  els.ghTokenInput.value = state.ghConfig.token || "";
-
-  els.ghOAuthStatusNote.textContent = hasOAuthConfigured()
-    ? "Redirects cleanly to GitHub to authorize your account—no token copy-pasting needed."
-    : "Site owner: paste your Supabase Project URL & Anon Key below to enable 1-click GitHub login.";
-
   if (isSignedIn()) {
+    els.githubModalTitle.textContent = "Your Profile";
+    els.githubModalSubtitle.textContent = "Signed in with GitHub on 3DHeaven.";
     els.ghProfileCard.classList.remove("hidden");
+    els.ghOauthHero.classList.add("hidden");
+    els.userUploadsSection.classList.remove("hidden");
     els.ghModalAvatar.src = state.ghConfig.user.avatar_url;
     els.ghModalName.textContent = state.ghConfig.user.name;
     els.ghModalHandle.textContent = `@${state.ghConfig.user.login}`;
+    renderUserUploads(state.ghConfig.user.login);
   } else {
+    els.githubModalTitle.textContent = "Login with GitHub";
+    els.githubModalSubtitle.textContent = "Sign in with your GitHub account to upload 3D models and files to 3DHeaven.";
     els.ghProfileCard.classList.add("hidden");
+    els.ghOauthHero.classList.remove("hidden");
+    els.userUploadsSection.classList.add("hidden");
+    els.ghOAuthStatusNote.textContent = "Authorize with GitHub to upload models and manage your uploads.";
   }
 
   els.githubModal.classList.remove("hidden");
@@ -1013,32 +1186,14 @@ function closeGithubModal() {
 }
 
 async function handleContinueWithGithub() {
-  const supabaseUrl = els.ghSupabaseUrlInput.value.trim() || state.ghConfig.supabaseUrl;
-  const supabaseAnonKey = els.ghSupabaseAnonKeyInput.value.trim() || state.ghConfig.supabaseAnonKey;
-  const appwriteEndpoint =
-    els.ghAppwriteEndpointInput.value.trim() || state.ghConfig.appwriteEndpoint || "https://cloud.appwrite.io/v1";
-  const appwriteProjectId = els.ghAppwriteProjectInput.value.trim() || state.ghConfig.appwriteProjectId;
-  const clientId = els.ghOAuthClientIdInput.value.trim() || state.ghConfig.oauthClientId;
-  const exchangeUrl = els.ghOAuthExchangeInput.value.trim() || state.ghConfig.oauthExchangeUrl;
-
-  saveGithubConfig({
-    ...state.ghConfig,
-    repo: els.ghRepoInput.value.trim() || state.ghConfig.repo,
-    branch: els.ghBranchInput.value.trim() || state.ghConfig.branch,
-    supabaseUrl,
-    supabaseAnonKey,
-    appwriteEndpoint,
-    appwriteProjectId,
-    oauthClientId: clientId,
-    oauthExchangeUrl: exchangeUrl,
-  });
-  state.ghConfig = loadGithubConfig(state.repoCatalog.site || {});
+  const { supabaseUrl, supabaseAnonKey, appwriteEndpoint, appwriteProjectId, oauthClientId, oauthExchangeUrl } =
+    state.ghConfig;
 
   if (supabaseUrl && supabaseAnonKey) {
     try {
       await startSupabaseGithubOAuth({ supabaseUrl, supabaseAnonKey });
     } catch (err) {
-      showToast(`Supabase GitHub OAuth failed: ${err.message}`, "error");
+      showToast(`GitHub login failed: ${err.message}`, "error");
     }
     return;
   }
@@ -1047,14 +1202,14 @@ async function handleContinueWithGithub() {
     try {
       await startAppwriteGithubOAuth({ endpoint: appwriteEndpoint, projectId: appwriteProjectId });
     } catch (err) {
-      showToast(`Appwrite GitHub OAuth failed: ${err.message}`, "error");
+      showToast(`GitHub login failed: ${err.message}`, "error");
     }
     return;
   }
 
-  if (clientId && exchangeUrl) {
+  if (oauthClientId && oauthExchangeUrl) {
     try {
-      const result = await startGithubOAuth({ clientId, scope: "public_repo", preferPopup: true });
+      const result = await startGithubOAuth({ clientId: oauthClientId, scope: "public_repo", preferPopup: true });
       if (result?.token && result?.user) {
         saveGithubConfig({ ...state.ghConfig, token: result.token, user: result.user });
         state.ghConfig = loadGithubConfig(state.repoCatalog.site || {});
@@ -1068,8 +1223,7 @@ async function handleContinueWithGithub() {
     return;
   }
 
-  els.ghOAuthSetupDetails.open = true;
-  showToast("Add your Supabase URL & Anon Key below to enable 1-click GitHub login.", "info");
+  showToast("GitHub OAuth is not configured on this site yet.", "error");
 }
 
 function handleNavbarGithubClick() {
@@ -1080,71 +1234,8 @@ function handleNavbarGithubClick() {
   openGithubModal();
 }
 
-async function handleGithubSignInSave() {
-  const token = els.ghTokenInput.value.trim();
-  const repo = els.ghRepoInput.value.trim();
-  const branch = els.ghBranchInput.value.trim() || "main";
-  const supabaseUrl = els.ghSupabaseUrlInput.value.trim();
-  const supabaseAnonKey = els.ghSupabaseAnonKeyInput.value.trim();
-  const appwriteEndpoint = els.ghAppwriteEndpointInput.value.trim() || "https://cloud.appwrite.io/v1";
-  const appwriteProjectId = els.ghAppwriteProjectInput.value.trim();
-  const oauthClientId = els.ghOAuthClientIdInput.value.trim();
-  const oauthExchangeUrl = els.ghOAuthExchangeInput.value.trim();
-
-  if (!token) {
-    saveGithubConfig({
-      repo,
-      branch,
-      supabaseUrl,
-      supabaseAnonKey,
-      appwriteEndpoint,
-      appwriteProjectId,
-      oauthClientId,
-      oauthExchangeUrl,
-      token: "",
-      user: null,
-    });
-    state.ghConfig = loadGithubConfig(state.repoCatalog.site || {});
-    updateAuthUI();
-    closeGithubModal();
-    showToast("Supabase / GitHub settings saved.", "success");
-    return;
-  }
-
-  els.saveGhSettingsBtn.disabled = true;
-  els.saveGhSettingsBtn.textContent = "Verifying...";
-
-  try {
-    const user = await fetchGithubUser(token);
-    saveGithubConfig({
-      repo,
-      branch,
-      supabaseUrl,
-      supabaseAnonKey,
-      appwriteEndpoint,
-      appwriteProjectId,
-      oauthClientId,
-      oauthExchangeUrl,
-      token,
-      user,
-    });
-    state.ghConfig = loadGithubConfig(state.repoCatalog.site || {});
-    updateAuthUI();
-    closeGithubModal();
-    showToast(`Signed in to 3DHeaven as @${user.login}!`, "success");
-  } catch (err) {
-    showToast(`GitHub sign-in failed: ${err.message}`, "error");
-  } finally {
-    els.saveGhSettingsBtn.disabled = false;
-    els.saveGhSettingsBtn.textContent = "Save Config";
-  }
-}
-
 async function handleGithubSignOut() {
-  const supabaseUrl = els.ghSupabaseUrlInput.value.trim() || state.ghConfig.supabaseUrl;
-  const supabaseAnonKey = els.ghSupabaseAnonKeyInput.value.trim() || state.ghConfig.supabaseAnonKey;
-  const appwriteEndpoint = els.ghAppwriteEndpointInput.value.trim() || state.ghConfig.appwriteEndpoint;
-  const appwriteProjectId = els.ghAppwriteProjectInput.value.trim() || state.ghConfig.appwriteProjectId;
+  const { supabaseUrl, supabaseAnonKey, appwriteEndpoint, appwriteProjectId } = state.ghConfig;
 
   await Promise.all([
     signOutSupabase({ supabaseUrl, supabaseAnonKey }),
@@ -1152,25 +1243,23 @@ async function handleGithubSignOut() {
   ]);
 
   saveGithubConfig({
-    repo: els.ghRepoInput.value.trim(),
-    branch: els.ghBranchInput.value.trim() || "main",
-    supabaseUrl,
-    supabaseAnonKey,
-    appwriteEndpoint,
-    appwriteProjectId,
-    oauthClientId: els.ghOAuthClientIdInput.value.trim(),
-    oauthExchangeUrl: els.ghOAuthExchangeInput.value.trim(),
+    ...state.ghConfig,
     token: "",
     user: null,
   });
   state.ghConfig = loadGithubConfig(state.repoCatalog.site || {});
-  els.ghTokenInput.value = "";
-  els.ghProfileCard.classList.add("hidden");
   updateAuthUI();
-  showToast("Signed out of GitHub.", "info");
+  closeGithubModal();
+  showToast("Logged out of GitHub.", "info");
 }
 
 function bindEvents() {
+  els.searchForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    state.searchQuery = els.searchInput.value;
+    renderGrid();
+  });
+
   els.searchInput.addEventListener("input", (e) => {
     state.searchQuery = e.target.value;
     renderGrid();
@@ -1289,14 +1378,33 @@ function bindEvents() {
   });
 
   els.viewerDeleteLocalBtn.addEventListener("click", async () => {
-    if (!state.activeModel?.isLocal) return;
-    const id = state.activeModel.id;
-    await deleteLocalModel(id);
-    state.localModels = await getAllLocalModels();
-    rebuildCatalogState();
-    closeViewer();
-    renderAll();
-    showToast("Removed local draft.", "info");
+    if (!state.activeModel) return;
+    const target = state.activeModel;
+    if (target.isLocal) {
+      await deleteLocalModel(target.id);
+      state.localModels = await getAllLocalModels();
+      rebuildCatalogState();
+      closeViewer();
+      renderAll();
+      showToast("Removed local draft.", "info");
+      return;
+    }
+    if (target.isCloud) {
+      try {
+        await deleteCloudModel({
+          supabaseUrl: state.ghConfig.supabaseUrl,
+          supabaseAnonKey: state.ghConfig.supabaseAnonKey,
+          modelId: target.id,
+        });
+        state.cloudModels = (state.cloudModels || []).filter((m) => m.id !== target.id);
+        rebuildCatalogState();
+        closeViewer();
+        renderAll();
+        showToast("Deleted model from 3DHeaven.", "info");
+      } catch (err) {
+        showToast(`Could not delete model: ${err.message}`, "error");
+      }
+    }
   });
 
   // Upload modal
@@ -1367,8 +1475,14 @@ function bindEvents() {
   });
 
   els.ghOAuthBtn.addEventListener("click", handleContinueWithGithub);
-  els.saveGhSettingsBtn.addEventListener("click", handleGithubSignInSave);
   els.ghSignOutBtn.addEventListener("click", handleGithubSignOut);
+  els.userUploadsList.addEventListener("click", (e) => {
+    const inspectBtn = e.target.closest("[data-profile-inspect]");
+    if (!inspectBtn) return;
+    const id = inspectBtn.dataset.profileInspect;
+    closeGithubModal();
+    openViewer(id);
+  });
 }
 
 bindEvents();

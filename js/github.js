@@ -205,6 +205,11 @@ export async function publishModelToGithub({
   if (!token) {
     throw new Error("Please sign in with GitHub first.");
   }
+  if (fileBuffer && fileBuffer.byteLength > 25 * 1024 * 1024) {
+    throw new Error(
+      "File exceeds GitHub's ~25 MB browser API upload limit. Compress/optimize the model (e.g. Draco GLB) under 25 MB or push via Git.",
+    );
+  }
 
   onProgress("Verifying GitHub session...");
   const [viewer, upstreamRepo] = await Promise.all([

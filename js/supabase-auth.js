@@ -3,21 +3,17 @@ const SUPABASE_ESM_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+
 let sdkPromise = null;
 const clients = new Map();
 
-async function getSupabaseSdk() {
-  if (!sdkPromise) {
-    sdkPromise = import(SUPABASE_ESM_URL);
-  }
-  return sdkPromise;
-}
-
-async function getClient(supabaseUrl, supabaseAnonKey) {
+export async function getSupabaseClient(supabaseUrl, supabaseAnonKey) {
   if (!supabaseUrl || !supabaseAnonKey) {
     throw new Error("Supabase URL and Anon Key are required.");
   }
   const cacheKey = `${supabaseUrl}::${supabaseAnonKey}`;
   if (clients.has(cacheKey)) return clients.get(cacheKey);
 
-  const { createClient } = await getSupabaseSdk();
+  if (!sdkPromise) {
+    sdkPromise = import(SUPABASE_ESM_URL);
+  }
+  const { createClient } = await sdkPromise;
   const client = createClient(supabaseUrl, supabaseAnonKey, {
     auth: {
       detectSessionInUrl: true,
@@ -43,41 +39,37 @@ export function extractGithubUserFromSupabaseSession(session) {
 
 export async function initSupabaseAuth({ supabaseUrl, supabaseAnonKey, onSession }) {
   if (!supabaseUrl || !supabaseAnonKey) return null;
-  const supabase = await getClient(supabaseUrl, supabaseAnonKey);
+  const supabase = await getSupabaseClient(supabaseUrl, supabaseAnonKey);
 
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === "SIGNED_OUT") {
-      onSession?.({ event, token: null, user: null });
+      onSession?.({ event, token: null, user: null, hasSupabaseSession: false });
       return;
     }
-    if (session?.provider_token) {
+    if (session?.user) {
       onSession?.({
         event,
-        token: session.provider_token,
+        token: session.provider_token || null,
         user: extractGithubUserFromSupabaseSession(session),
+        hasSupabaseSession: true,
       });
     }
   });
 
   const { data } = await supabase.auth.getSession();
   const session = data?.session;
-  if (session?.provider_token) {
-    return {
-      token: session.provider_token,
-      user: extractGithubUserFromSupabaseSession(session),
-    };
-  }
   if (session?.user) {
     return {
-      token: null,
+      token: session.provider_token || null,
       user: extractGithubUserFromSupabaseSession(session),
+      hasSupabaseSession: true,
     };
   }
   return null;
 }
 
 export async function startSupabaseGithubOAuth({ supabaseUrl, supabaseAnonKey }) {
-  const supabase = await getClient(supabaseUrl, supabaseAnonKey);
+  const supabase = await getSupabaseClient(supabaseUrl, supabaseAnonKey);
   const redirectTo = `${window.location.origin}${window.location.pathname}`;
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "github",
@@ -92,7 +84,7 @@ export async function startSupabaseGithubOAuth({ supabaseUrl, supabaseAnonKey })
 export async function signOutSupabase({ supabaseUrl, supabaseAnonKey }) {
   if (!supabaseUrl || !supabaseAnonKey) return;
   try {
-    const supabase = await getClient(supabaseUrl, supabaseAnonKey);
+    const supabase = await getSupabaseClient(supabaseUrl, supabaseAnonKey);
     await supabase.auth.signOut();
   } catch {
     // Ignore sign-out errors if no active session

@@ -1,0 +1,196 @@
+import { getSupabaseClient } from "./supabase-auth.js";
+
+async function getClient(supabaseUrl, supabaseAnonKey) {
+  if (!supabaseUrl || !supabaseAnonKey) return null;
+  return getSupabaseClient(supabaseUrl, supabaseAnonKey);
+}
+
+export async function fetchSupabaseCatalog({ supabaseUrl, supabaseAnonKey }) {
+  const supabase = await getClient(supabaseUrl, supabaseAnonKey);
+  if (!supabase) return { categories: [], models: [] };
+
+  try {
+    const [{ data: cats }, { data: rows, error }] = await Promise.all([
+      supabase.from("categories").select("id, name, description"),
+      supabase.from("models").select("*").order("inserted_at", { ascending: false }),
+    ]);
+
+    if (error) return { categories: [], models: [] };
+
+    const models = (rows || []).map((r) => ({
+      id: r.id,
+      title: r.title,
+      category: r.category,
+      author: r.author,
+      userId: r.user_id,
+      description: r.description,
+      tags: r.tags || [],
+      format: r.format,
+      file: r.file_url,
+      thumbnail: r.thumbnail_url,
+      sizeBytes: Number(r.size_bytes || 0),
+      triangles: Number(r.triangles || 0),
+      vertices: Number(r.vertices || 0),
+      license: r.license || "CC0-1.0",
+      createdAt: r.created_at,
+      isCloud: true,
+    }));
+
+    return { categories: cats || [], models };
+  } catch {
+    return { categories: [], models: [] };
+  }
+}
+
+async function sha256Hex(buffer) {
+  const hash = await crypto.subtle.digest("SHA-256", buffer);
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function dataUrlToArrayBuffer(dataUrl) {
+  const idx = dataUrl.indexOf(",");
+  const b64 = idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl;
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
+}
+
+export async function uploadModelToHuggingFace({
+  supabaseUrl,
+  supabaseAnonKey,
+  modelEntry,
+  fileBuffer,
+  thumbnailDataUrl,
+  onProgress = () => {},
+}) {
+  const supabase = await getClient(supabaseUrl, supabaseAnonKey);
+  if (!supabase) throw new Error("Supabase is not configured.");
+
+  const { data: sessionData } = await supabase.auth.getSession();
+  const accessToken = sessionData?.session?.access_token;
+  if (!accessToken) {
+    throw new Error("Please log in with GitHub first to upload.");
+  }
+
+  onProgress("Preparing file hashes...");
+  const thumbBuffer = dataUrlToArrayBuffer(thumbnailDataUrl);
+  const hfModelPath = `models/${modelEntry.id}/${modelEntry.fileName}`;
+  const thumbExt = modelEntry.thumbnail.split(".").pop() || "png";
+  const hfThumbPath = `thumbnails/${modelEntry.id}.${thumbExt}`;
+
+  const [modelOid, thumbOid] = await Promise.all([
+    sha256Hex(fileBuffer),
+    sha256Hex(thumbBuffer),
+  ]);
+
+  const modelSample = arrayBufferToBase64(fileBuffer.slice(0, Math.min(512, fileBuffer.byteLength)));
+  const thumbSample = arrayBufferToBase64(thumbBuffer.slice(0, Math.min(512, thumbBuffer.byteLength)));
+
+  const fnUrl = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/hf-upload`;
+  const callEdge = async (payload) => {
+    const res = await fetch(fnUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || `Upload function failed (${res.status})`);
+    return data;
+  };
+
+  onProgress("Requesting Hugging Face upload URL...");
+  const presign = await callEdge({
+    action: "presign",
+    files: [
+      { path: hfModelPath, oid: modelOid, size: fileBuffer.byteLength, sample: modelSample },
+      { path: hfThumbPath, oid: thumbOid, size: thumbBuffer.byteLength, sample: thumbSample },
+    ],
+  });
+
+  const fileDescriptors = [
+    { path: hfModelPath, oid: modelOid, size: fileBuffer.byteLength, buffer: fileBuffer },
+    { path: hfThumbPath, oid: thumbOid, size: thumbBuffer.byteLength, buffer: thumbBuffer },
+  ];
+
+  const operations = [];
+  for (const desc of fileDescriptors) {
+    const modeInfo = presign.preupload?.find((p) => p.path === desc.path);
+    if (modeInfo?.uploadMode === "lfs") {
+      const lfsObj = presign.lfsObjects?.find((o) => o.oid === desc.oid);
+      const uploadAction = lfsObj?.actions?.upload;
+      if (uploadAction?.href) {
+        onProgress(`Uploading ${desc.path.split("/").pop()} to Hugging Face...`);
+        const putRes = await fetch(uploadAction.href, {
+          method: "PUT",
+          headers: uploadAction.header || {},
+          body: desc.buffer,
+        });
+        if (!putRes.ok) {
+          throw new Error(`LFS storage upload failed (${putRes.status})`);
+        }
+        if (lfsObj?.actions?.verify?.href) {
+          await fetch(lfsObj.actions.verify.href, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/vnd.git-lfs+json",
+              ...(lfsObj.actions.verify.header || {}),
+            },
+            body: JSON.stringify({ oid: desc.oid, size: desc.size }),
+          });
+        }
+      }
+      operations.push(
+        JSON.stringify({
+          key: "lfsFile",
+          value: { path: desc.path, algo: "sha256", oid: desc.oid, size: desc.size },
+        }),
+      );
+    } else {
+      operations.push(
+        JSON.stringify({
+          key: "file",
+          value: {
+            path: desc.path,
+            encoding: "base64",
+            content: arrayBufferToBase64(desc.buffer),
+          },
+        }),
+      );
+    }
+  }
+
+  onProgress("Saving to 3DHeaven database...");
+  const result = await callEdge({
+    action: "commit",
+    operations,
+    model: {
+      ...modelEntry,
+      hfModelPath,
+      hfThumbPath,
+    },
+  });
+
+  return result.model;
+}
+
+export async function deleteCloudModel({ supabaseUrl, supabaseAnonKey, modelId }) {
+  const supabase = await getClient(supabaseUrl, supabaseAnonKey);
+  if (!supabase) throw new Error("Supabase is not configured.");
+  const { error } = await supabase.from("models").delete().eq("id", modelId);
+  if (error) throw new Error(error.message);
+}
