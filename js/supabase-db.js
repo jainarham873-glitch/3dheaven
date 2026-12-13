@@ -134,15 +134,56 @@ export async function uploadModelToHuggingFace({
       const lfsObj = presign.lfsObjects?.find((o) => o.oid === desc.oid);
       const uploadAction = lfsObj?.actions?.upload;
       if (uploadAction?.href) {
-        onProgress(`Uploading ${desc.path.split("/").pop()} to Hugging Face...`);
-        const putRes = await fetch(uploadAction.href, {
-          method: "PUT",
-          headers: uploadAction.header || {},
-          body: desc.buffer,
-        });
-        if (!putRes.ok) {
-          throw new Error(`LFS storage upload failed (${putRes.status})`);
+        const fileNameShort = desc.path.split("/").pop();
+        const header = uploadAction.header || {};
+        const chunkSize = Number(header.chunk_size || 0);
+
+        if (chunkSize > 0) {
+          const partKeys = Object.keys(header)
+            .filter((k) => /^\d+$/.test(k))
+            .sort((a, b) => Number(a) - Number(b));
+          const parts = [];
+          for (let i = 0; i < partKeys.length; i++) {
+            const partKey = partKeys[i];
+            const partNum = Number(partKey);
+            const start = (partNum - 1) * chunkSize;
+            const chunk = desc.buffer.slice(start, Math.min(start + chunkSize, desc.buffer.byteLength));
+            onProgress(`Uploading ${fileNameShort} (${i + 1}/${partKeys.length})...`);
+            const partRes = await fetch(header[partKey], {
+              method: "PUT",
+              body: chunk,
+            });
+            if (!partRes.ok) {
+              throw new Error(`LFS part ${partNum} upload failed (${partRes.status})`);
+            }
+            const etag = partRes.headers.get("etag") || partRes.headers.get("ETag") || "";
+            parts.push({ partNumber: partNum, etag });
+          }
+
+          onProgress(`Finalizing ${fileNameShort}...`);
+          const completeRes = await fetch(uploadAction.href, {
+            method: "POST",
+            headers: {
+              Accept: "application/vnd.git-lfs+json",
+              "Content-Type": "application/vnd.git-lfs+json",
+            },
+            body: JSON.stringify({ oid: desc.oid, parts }),
+          });
+          if (!completeRes.ok) {
+            throw new Error(`LFS multipart complete failed (${completeRes.status})`);
+          }
+        } else {
+          onProgress(`Uploading ${fileNameShort} to Hugging Face...`);
+          const putRes = await fetch(uploadAction.href, {
+            method: "PUT",
+            headers: header,
+            body: desc.buffer,
+          });
+          if (!putRes.ok) {
+            throw new Error(`LFS storage upload failed (${putRes.status})`);
+          }
         }
+
         if (lfsObj?.actions?.verify?.href) {
           await fetch(lfsObj.actions.verify.href, {
             method: "POST",
