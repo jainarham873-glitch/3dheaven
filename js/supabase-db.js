@@ -113,7 +113,7 @@ export async function uploadModelToHuggingFace({
     return data;
   };
 
-  onProgress("Requesting Hugging Face upload URL...");
+  onProgress("Preparing 3DHeaven upload...");
   const presign = await callEdge({
     action: "presign",
     files: [
@@ -173,7 +173,7 @@ export async function uploadModelToHuggingFace({
             throw new Error(`LFS multipart complete failed (${completeRes.status})`);
           }
         } else {
-          onProgress(`Uploading ${fileNameShort} to Hugging Face...`);
+          onProgress(`Uploading ${fileNameShort} to 3DHeaven...`);
           const putRes = await fetch(uploadAction.href, {
             method: "PUT",
             headers: header,

@@ -244,7 +244,7 @@ function updateAuthUI() {
     els.uploadUserAvatar.src = user.avatar_url;
     els.uploadUserName.textContent = `${user.name} (@${user.login})`;
     els.uploadRepoTarget.textContent = state.repoCatalog.site?.hfUploadEnabled
-      ? "Hugging Face + Supabase"
+      ? "3DHeaven Community Vault"
       : state.ghConfig.repo || "Community Library";
 
     if (!els.upAuthor.value.trim()) {
