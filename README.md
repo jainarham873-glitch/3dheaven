@@ -1,52 +1,27 @@
-# 3DHeaven — Community 3D Model Hub (GitHub Pages + Supabase)
+# 3DHeaven — Open Community 3D Vault
 
-An open-source **3D model community website** powered by **Three.js**, **Supabase GitHub OAuth**, and **GitHub Pages**. Visitors browse lightweight static preview images (zero lag on load), inspect models in 3D on click, download files for free, or **Login with GitHub** to upload models and preview images directly into the repository.
-
-## Features
-
-- **Fast Static Image Gallery**: Cards render lightweight PNG/JPG/WebP preview images (`assets/thumbnails/`). Three.js only loads when a user clicks **Inspect 3D**.
-- **Real-Time 3D Studio Viewport**: Inspect `.glb`, `.gltf`, `.obj`, `.stl`, `.fbx`, and `.ply` models with orbit controls, lighting presets (`Studio`, `Warm Sunset`, `Cool Arctic`, `Daylight`), wireframe mode, grid toggle, animation playback, and triangle/vertex stats.
-- **2-Step Upload (Model → Preview Image)**: Step 1 picks any 3D/asset file (`.glb`, `.gltf`, `.obj`, `.stl`, `.fbx`, `.ply`, `.blend`, `.zip`, etc.), and Step 2 attaches its preview image.
-- **1-Click Login with GitHub via Supabase**: Visitors click **Login with GitHub**, authorize **3DHeaven** on GitHub (just like Discord), and upload directly to GitHub (owners commit to `main`; community contributors open a Pull Request automatically).
+**Live Site:** [https://3dheaven.isroot.in/](https://3dheaven.isroot.in/)
 
 ---
 
-## 1. Host on GitHub Pages (1 Minute)
+## Why 3DHeaven Exists
 
-1. Create a new repository on [GitHub](https://github.com/new) (for example `3dheaven`).
-2. Upload everything from this folder (`index.html`, `styles/`, `js/`, `data/`, `assets/`, `.github/`, `.nojekyll`, `README.md`) to the `main` branch.
-3. Go to **Settings → Pages** → **Source**: `Deploy from a branch` → `main` / `/ (root)` → **Save**.
-4. Your site is live at `https://your-username.github.io/3dheaven/`!
+3DHeaven started with a simple idea: **create an open, welcoming community where anyone can freely share, inspect, and download 3D models without paywalls, cluttered ads, or heavy pages slowing down their PC.**
 
----
-
-## 2. Connect Your Supabase Project for GitHub Login (3 Minutes, Free)
-
-1. Create a free project in the [Supabase Dashboard](https://supabase.com/dashboard).
-2. In **Project Settings → API**, copy your:
-   - **Project URL** (e.g. `https://xyzcompany.supabase.co`)
-   - **anon public key** (`eyJ...`)
-3. In **Authentication → URL Configuration**:
-   - Set **Site URL** to `https://your-username.github.io/3dheaven/`
-   - Under **Redirect URLs**, add `https://your-username.github.io/3dheaven/` (and `http://127.0.0.1:8787/` if testing locally).
-4. In **Authentication → Sign In / Providers → GitHub**:
-   - Toggle **GitHub** ON and copy Supabase's **Callback URL** (`https://xyzcompany.supabase.co/auth/v1/callback`).
-   - Go to [GitHub OAuth Apps](https://github.com/settings/developers) → **New OAuth App**, paste Supabase's Callback URL as **Authorization callback URL**, and paste the generated **Client ID** and **Client Secret** back into Supabase.
-5. Add your Supabase URL, Anon Key, and GitHub `owner/repo` into `data/catalog.json` under `"site"`:
-   ```json
-   "site": {
-     "name": "3DHeaven",
-     "tagline": "Open Community 3D Model Hub on GitHub",
-     "repo": "your-username/3dheaven",
-     "supabaseUrl": "https://xyzcompany.supabase.co",
-     "supabaseAnonKey": "YOUR_SUPABASE_ANON_KEY"
-   }
-   ```
-   *(You can also paste them right inside the website's **Login with GitHub → Site Owner Setup** to test immediately!)*
+Whether you are an indie game developer looking for props, a hobbyist learning 3D sculpting, a student building a diorama, or an artist who wants to give back to the community, 3DHeaven is built as a clean home for creator-shared 3D assets.
 
 ---
 
-## Included Starter Models
+## What Makes 3DHeaven Different
 
-- `assets/models/dragon.glb` + `assets/thumbnails/dragon.png` — **Dragon** (`Creatures & Characters`, 28,478 triangles)
-- `assets/models/random-city.glb` + `assets/thumbnails/random-city.png` — **Random City** (`Architecture & Cities`, 28,076 triangles)
+- **Zero-Lag Visual Browsing**: The gallery displays crisp preview images first so browsing stays fast and smooth on any computer, without rendering dozens of heavy 3D canvases at once.
+- **Interactive 3D Studio Inspector**: Click **Inspect 3D** on any asset to orbit, zoom, switch studio lighting moods, toggle wireframe and grid views, check triangle and vertex counts, and test animations right in your browser before downloading.
+- **Built for Open Community Sharing**: Sign in with GitHub in one click to upload your own 3D models (`.glb`, `.gltf`, `.obj`, `.stl`, `.fbx`, `.ply`, `.blend`, `.zip`, and more — including large high-poly assets) alongside custom preview thumbnails, tags, and open licenses.
+- **Smart Discovery & Categories**: Explore curated collections across **Creatures & Characters**, **Architecture & Cities**, **Props & Weapons**, **Vehicles & Mech**, **Nature & Foliage**, **Sci-Fi & Hardware**, and **Abstract & Art**, with typo-tolerant search that still finds what you meant.
+- **Your Creator Profile**: Keep track of every model you have shared with the community and manage your uploads cleanly in one place.
+
+---
+
+## Join the Community
+
+Visit **[https://3dheaven.isroot.in/](https://3dheaven.isroot.in/)** to explore the vault, download free assets for your projects, or publish your own 3D creations for others to build upon.
