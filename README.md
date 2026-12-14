@@ -2,7 +2,7 @@
   <img src="assets/logo.jpg" alt="3DHeaven Logo" width="96" />
 </p>
 
-# 3DHeaven — Open Community 3D Vault
+# 3DHeaven (3D Heaven) — Open Community 3D Vault
 
 **Live Site:** [https://3dheaven.isroot.in/](https://3dheaven.isroot.in/)
 
