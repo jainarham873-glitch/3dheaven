@@ -34,7 +34,7 @@ import {
 } from "./supabase-db.js";
 
 const ADMIN_HANDLES = new Set(["jainarham873-glitch"]);
-const BASE_PAGE_TITLE = "3DHeaven — Free Community 3D Models, GLB & Asset Vault";
+const BASE_PAGE_TITLE = "3D Heaven (3DHeaven) — Free Community 3D Models, GLB & Asset Vault";
 
 const state = {
   repoCatalog: { site: {}, categories: [], models: [] },
