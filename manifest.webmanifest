@@ -1,0 +1,18 @@
+{
+  "name": "3DHeaven — Free Community 3D Vault",
+  "short_name": "3DHeaven",
+  "description": "Free open community 3D model vault with instant 3D studio inspection, downloads, and GitHub sharing.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a0b0e",
+  "theme_color": "#0a0b0e",
+  "icons": [
+    {
+      "src": "assets/logo.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}
